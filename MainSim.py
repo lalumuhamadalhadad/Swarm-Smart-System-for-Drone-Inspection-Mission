@@ -39,6 +39,13 @@ from gymnasium import spaces
 import threading
 from matplotlib.gridspec import GridSpec
 
+_REPO_DIR = os.path.dirname(os.path.abspath(__file__))
+try:
+    import gym_pybullet_drones  # noqa: F401
+except ImportError:  # fall back to the modified copy shipped in this repository
+    sys.path.insert(0, os.path.join(_REPO_DIR, "gym-pybullet-drones - Copy"))
+sys.path.insert(0, _REPO_DIR)  # for swarm_planner (mission files, building, coverage)
+
 from gym_pybullet_drones.utils.enums import DroneModel, Physics
 from gym_pybullet_drones.envs.CtrlAviary import CtrlAviary
 from gym_pybullet_drones.control.DSLPIDControl import DSLPIDControl
@@ -4133,7 +4140,9 @@ def run(
         duration_sec=DEFAULT_DURATION_SEC,
         output_folder=DEFAULT_OUTPUT_FOLDER,
         colab=DEFAULT_COLAB,
-        external_waypoints=None
+        external_waypoints=None,
+        mission=None,
+        coverage_footprint='yaw'
         ):
     
     # ===== ADD THIS SECTION FIRST (BEFORE YOUR EXISTING CODE) =====
@@ -4162,7 +4171,20 @@ def run(
 
     
     # ===== NOW YOUR EXISTING CODE CONTINUES UNCHANGED =====
-    NUM_DRONES, BUILDING_SIZE_WIDTH, BUILDING_SIZE_HEIGHT, WAYPOINTS, INIT_XYZS, ALTITUDE = get_waypoint_configuration(external_waypoints)
+    os.makedirs(output_folder, exist_ok=True)
+    MISSION_INFO = None
+    if mission:
+        # Mission file from swarm_planner / the dashboard: no manual copy-paste
+        from swarm_planner.sim_bridge import mainsim_config_from_mission
+        (NUM_DRONES, BUILDING_SIZE_WIDTH, BUILDING_SIZE_HEIGHT, WAYPOINTS, INIT_XYZS, ALTITUDE), MISSION_INFO = \
+            mainsim_config_from_mission(mission)
+        get_waypoint_configuration.building_shape = MISSION_INFO["building"].name
+        get_waypoint_configuration.starting_formation = MISSION_INFO["method"]
+        obstacles = False  # walls are generated from the mission's building polygon below
+        print(f"📄 Mission file: {mission} ({MISSION_INFO['method']}, {MISSION_INFO['building'].name})")
+    else:
+        NUM_DRONES, BUILDING_SIZE_WIDTH, BUILDING_SIZE_HEIGHT, WAYPOINTS, INIT_XYZS, ALTITUDE = get_waypoint_configuration(external_waypoints)
+    START_DELAYS = MISSION_INFO["delays"] if MISSION_INFO else [0.0] * NUM_DRONES
 
     # Screenshot configuration
     building_shape = getattr(get_waypoint_configuration, 'building_shape', 'rectangle')
@@ -4206,6 +4228,10 @@ def run(
 
     PYB_CLIENT = env.getPyBulletClient()
     DRONE_IDS = env.getDroneIds()
+    if MISSION_INFO is not None:
+        from swarm_planner.sim_bridge import build_building
+        wall_ids = build_building(PYB_CLIENT, MISSION_INFO["building"], wall_height=max(3.0, ALTITUDE + 1.0))
+        print(f"🧱 Built {len(wall_ids)} wall/column bodies for {MISSION_INFO['building'].name}")
 
     # ===== FOLLOW CAMERA INITIALIZATION =====
     follow_camera = None
@@ -4356,14 +4382,20 @@ def run(
             p.addUserDebugLine(start, end, lineColorRGB=[0,0,0], lineWidth=4, 
                              lifeTime=0, physicsClientId=PYB_CLIENT)
         
-    coverage = NadirCoverageTracker(
-        area_width=BUILDING_SIZE_WIDTH,
-        area_height=BUILDING_SIZE_HEIGHT,
-        resolution=0.5,  # CHANGED: 4x fewer pixels for better performance
-        focal_length=4e-3,
-        sensor_width=6.17e-3,
-        sensor_height=4.55e-3
-    )
+    if MISSION_INFO is not None:
+        # coverage measured inside the building outline only, footprint follows heading
+        from swarm_planner.sim_bridge import PolygonNadirCoverageTracker
+        coverage = PolygonNadirCoverageTracker(MISSION_INFO["building"], BUILDING_SIZE_WIDTH, BUILDING_SIZE_HEIGHT,
+                                               resolution=0.5, yaw_aligned=(coverage_footprint == 'yaw'))
+    else:
+        coverage = NadirCoverageTracker(
+            area_width=BUILDING_SIZE_WIDTH,
+            area_height=BUILDING_SIZE_HEIGHT,
+            resolution=0.5,  # CHANGED: 4x fewer pixels for better performance
+            focal_length=4e-3,
+            sensor_width=6.17e-3,
+            sensor_height=4.55e-3
+        )
 
     coverage_visualizer = EnhancedCoverageVisualizer(
         area_width=BUILDING_SIZE_WIDTH,
@@ -4975,7 +5007,10 @@ def run(
                     else:
                         # Still in mission waypoint phase
                         current_waypoint = waypoint_managers[j].get_current_waypoint()
-                        if current_waypoint is not None:
+                        if current_simulation_time < START_DELAYS[j]:
+                            # deconfliction: hold at the start point until the planned start time
+                            target_pos = np.array([INIT_XYZS[j][0], INIT_XYZS[j][1], ALTITUDE])
+                        elif current_waypoint is not None:
                             target_pos = current_waypoint
                         else:
                             target_pos = current_pos
@@ -5481,6 +5516,23 @@ def run(
         coverage_result = coverage.get_coverage_percentage()
         final_coverage = coverage_result['coverage_percentage']
         print(f"Final Coverage: {final_coverage:.2f}%")
+        try:  # machine-readable summary for batch experiments
+            import json as _json
+            _summary = {
+                "mission": mission, "method": MISSION_INFO["method"] if MISSION_INFO else "manual_config",
+                "building": MISSION_INFO["building"].name if MISSION_INFO else building_shape,
+                "num_drones": NUM_DRONES, "duration_s": final_simulation_time,
+                "final_coverage_pct": final_coverage,
+                "coverage_series": {"t": list(map(float, simulation_data.data['simulation_time'])),
+                                    "coverage_pct": list(map(float, simulation_data.data['coverage_percentage']))},
+                "battery_remaining_pct": [float(b.current_battery) for b in battery_simulators],
+                "distance_m": [float(b.total_distance_traveled) for b in battery_simulators],
+                "waypoints_skipped": list(map(int, waypoints_skipped)),
+            }
+            with open(os.path.join(output_folder, "summary.json"), "w") as _f:
+                _json.dump(_summary, _f, indent=1)
+        except Exception as _e:
+            print(f"(summary.json not written: {_e})")
 
         total_waypoints = sum(len(wp) for wp in WAYPOINTS)
 
@@ -5568,6 +5620,8 @@ if __name__ == "__main__":
     parser.add_argument('--duration_sec',       default=DEFAULT_DURATION_SEC,         type=int,           help='Duration of the simulation in seconds (default: 250)', metavar='')
     parser.add_argument('--output_folder',      default=DEFAULT_OUTPUT_FOLDER, type=str,           help='Folder where to save logs (default: "results")', metavar='')
     parser.add_argument('--colab',              default=DEFAULT_COLAB, type=bool,           help='Whether example is being run by a notebook (default: "False")', metavar='')
+    parser.add_argument('--mission',            default=None, type=str,           help='Mission JSON from swarm_planner / dashboard (replaces manual waypoint copy-paste)', metavar='')
+    parser.add_argument('--coverage_footprint', default='yaw', choices=['yaw', 'axis'], help='Coverage footprint: yaw (rotates with heading) or axis (original tracker); only with --mission', metavar='')
     ARGS = parser.parse_args()
 
 
