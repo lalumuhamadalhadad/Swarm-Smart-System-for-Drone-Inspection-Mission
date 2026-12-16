@@ -74,7 +74,9 @@ class CoverageEvaluator:
             pos = sample_positions(times, knots, tq)
             tracks.append(pos)
             airborne = tq >= delays[k] + kin.takeoff_time
-            flying.append(airborne)
+            # for separation: only while executing the plan and after leaving the take-off spot
+            departed = np.maximum.accumulate(np.linalg.norm(pos - knots[0], axis=1)) >= 0.5
+            flying.append(airborne & departed & (tq <= times[-1]))
             gx = np.floor((pos[:, 0] - self.x0) / self.res).astype(int)
             gy = np.floor((pos[:, 1] - self.y0) / self.res).astype(int)
             fk = first[k]

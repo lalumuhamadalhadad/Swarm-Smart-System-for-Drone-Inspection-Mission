@@ -172,7 +172,7 @@ def optimize_mission(building: Building, starts: Sequence[XY], camera: Camera = 
 
     def cfg_of(x):
         return PlannerConfig(**{**asdict(base), "heading_deg": to_heading(x[0]), "overlap": float(x[1]),
-                                "lane_splits": int(round(x[2]))})
+                                "lane_splits": max(1, int(round(x[2])))})
 
     def f(x):
         cfg = cfg_of(x)

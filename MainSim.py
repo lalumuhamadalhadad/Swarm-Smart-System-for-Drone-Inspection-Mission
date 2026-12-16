@@ -4980,6 +4980,13 @@ def run(
                             
                             if distance_to_exploration < 1.0:
                                 print(f"🎯 Drone {j} REACHED exploration target (dist: {distance_to_exploration:.2f}m)")
+                                # Fix: the coverage map is only refreshed every COVERAGE_FREQ steps, so the
+                                # same "unvisited" cell was re-selected forever (drones crept in place).
+                                # Mark the imaged footprint at the reached target immediately.
+                                try:
+                                    coverage.update([target_pos], ALTITUDE, headings=[0.0])
+                                except TypeError:
+                                    coverage.update([target_pos], ALTITUDE)
                                 
                                 # Clear target (no blacklisting needed for now)
                                 exploration_targets[j] = None
