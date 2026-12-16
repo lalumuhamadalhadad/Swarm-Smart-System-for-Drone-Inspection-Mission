@@ -19,6 +19,30 @@ To run this project, please follow the steps below:
 The simulation environment and dynamic integration code (gym-pybullet-drones) are modified versions of the original implementation developed by the research group at the University of Cambridge’s Prorok Lab. The modifications primarily focus on adapting the control logic to support a flight path optimization algorithm. Several flight dynamics limiters have been introduced to ensure stable and safe maneuvering, and a PID control system has been integrated to enhance trajectory tracking performance and overall control robustness.
 # Please refers to this github page: https://github.com/utiasDSL/gym-pybullet-drones
 
+
+# 2026 enhancement: `swarm_planner`, dashboard, and simulation upgrades
+The original scripts are unchanged and still run as before. The new work lives next to them:
+
+| Path | What it is |
+|---|---|
+| `swarm_planner/` | Headless planner: decompose → allocate (min-max) → route → deconflict → evaluate, with Bayesian optimisation |
+| `swarm_planner/baselines/` | The thesis optimizer run headless and unchanged (seeded), plus the manual lawnmower baseline |
+| `dashboard/app.py` | Streamlit optimizer dashboard (replaces the Tkinter GUI) |
+| `benchmarks/run_benchmark.py` | New planner vs thesis optimizer vs manual baseline (kinematic evaluator) |
+| `benchmarks/run_pybullet.py` | Flies every mission through `MainSim.py` headless (PID + potential field + exploration) |
+| `docs/ENHANCEMENTS.md` | What changed and why, with results |
+
+Quick start (Python 3.10/3.11, because of the pybullet wheels):
+
+```bash
+pip install -r requirements.txt
+python -m swarm_planner plan --building rectangle --drones 4 --optimize --out missions/rect4.json
+python MainSim.py --mission missions/rect4.json            # no more copy-paste of waypoints
+streamlit run dashboard/app.py                              # interactive optimizer dashboard
+python benchmarks/run_benchmark.py && python benchmarks/run_pybullet.py   # reproduce the comparison
+pytest tests
+```
+
 # Contact
 For further information or inquiries, please contact:
 📧 lalumuhamadalhadad.work@gmail.com
