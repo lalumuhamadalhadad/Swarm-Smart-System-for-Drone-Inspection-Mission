@@ -122,3 +122,14 @@ def test_replanning_never_hurts_nominal_plan():
 def test_disturbance_parse():
     d = Disturbance.parse("slow:1@20x0.4")
     assert (d.kind, d.drone, d.time, d.factor) == ("slow", 1, 20.0, 0.4)
+
+
+def test_hold_before_flying_home_keeps_the_lanes():
+    from swarm_planner.deconfliction import add_hold
+    from swarm_planner.kinematics import KinematicModel
+    kin = KinematicModel()
+    path = [(0.0, 0.0), (10.0, 0.0), (10.0, 5.0), (0.0, 0.0)]
+    held = add_hold(path, 2)
+    assert held[:3] == path[:3] and held[-1] == path[-1]
+    t0, t1 = kin.timeline(path)[0][-1], kin.timeline(held)[0][-1]
+    assert 3.0 < t1 - t0 < 5.0            # about two full reversals in place

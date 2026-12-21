@@ -19,11 +19,11 @@ from .bayesopt import BayesianOptimizer, Dim
 from .camera import Camera
 from .coverage import CoverageEvaluator, CoverageResult
 from .decomposition import Lane, best_cell_heading, make_lanes, make_layout_lanes, region_layouts
-from .deconfliction import resolve
+from .deconfliction import resolve, resolve_with_holds
 from .geometry import Building
 from .kinematics import KinematicModel, path_length
 from .routing import allocate
-from .transit import TransitPlanner
+from .transit import TransitPlanner, pad_avoiding
 
 XY = Tuple[float, float]
 
@@ -126,8 +126,12 @@ def plan_mission(building: Building, starts: Sequence[XY], camera: Camera = None
         # are left hovering at a shared end point; the return legs are deconflicted too
         work_idx = [len(w) - 1 for w in wps]
         if cfg.return_home:
-            wps = [w + _home_leg(tp, w[-1], starts[k])[1:] for k, w in enumerate(wps)]
-        dl, conflicts, _ = resolve(wps, kin, ts, cfg.min_separation)
+            wps = [w + _home_leg(_pad_tp(building, cfg, starts, k, tp), w[-1], starts[k])[1:]
+                   for k, w in enumerate(wps)]
+        if cfg.return_home:
+            wps, dl, conflicts, _ = resolve_with_holds(wps, kin, ts, work_idx, cfg.min_separation)
+        else:
+            dl, conflicts, _ = resolve(wps, kin, ts, cfg.min_separation)
         span = max((t + d for t, d in zip(ts, dl)), default=0.0)
         candidates.append((len(conflicts), span, sum(ts), sol, wps, ts, dl, conflicts, work_idx))
     candidates.sort(key=lambda c: (c[0], round(c[1], 6), c[2]))
@@ -143,6 +147,22 @@ def plan_mission(building: Building, starts: Sequence[XY], camera: Camera = None
         h = eval_horizon if eval_horizon is not None else max(cfg.horizon, m.makespan + 5)
         m.coverage = evaluate_paths(building, camera, kin, waypoints, delays, h, cfg.resolution, evaluator)
     return m
+
+
+_PAD_TP: Dict = {}
+
+
+def _pad_tp(building: Building, cfg: PlannerConfig, starts, k: int, fallback: TransitPlanner) -> TransitPlanner:
+    """Transit planner for drone k's return leg that avoids the other drones' pads (cached)."""
+    if len(starts) < 2:
+        return fallback
+    key = (id(building), round(cfg.wall_margin, 4), round(cfg.min_separation, 4),
+           tuple((round(x, 3), round(y, 3)) for x, y in starts), k)
+    if key not in _PAD_TP:
+        if len(_PAD_TP) > 512:
+            _PAD_TP.clear()
+        _PAD_TP[key] = pad_avoiding(building.flyable(cfg.wall_margin), starts, k, 0.9 * cfg.min_separation)
+    return _PAD_TP[key]
 
 
 def _home_leg(tp: TransitPlanner, a: XY, home: XY) -> List[XY]:

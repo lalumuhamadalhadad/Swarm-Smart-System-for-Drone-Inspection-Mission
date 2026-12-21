@@ -33,11 +33,11 @@ from shapely.ops import nearest_points
 from .camera import Camera
 from .coverage import CoverageEvaluator, CoverageGrid, CoverageResult
 from .decomposition import Lane, make_lanes
-from .deconfliction import resolve
+from .deconfliction import resolve, resolve_with_holds
 from .geometry import Building
 from .kinematics import KinematicModel, sample_positions
 from .routing import allocate
-from .transit import TransitPlanner
+from .transit import TransitPlanner, pad_avoiding
 
 XY = Tuple[float, float]
 
@@ -133,6 +133,7 @@ class MissionExecutor:
         self.return_home = return_home
         self.plans: List[DronePlan] = []
         self.starts = [tuple(w[0][:2]) for w in waypoints]
+        self._pad_tp: Dict[int, TransitPlanner] = {}
         work_idx = list(work_end_index) if work_end_index is not None else [None] * len(waypoints)
         for k, w in enumerate(waypoints):
             w = [tuple(p[:2]) for p in w]
@@ -165,9 +166,16 @@ class MissionExecutor:
                                                                          wall_margin)
 
     def _home_leg(self, a: XY, home: XY) -> List[XY]:
-        """Collision-free path from ``a`` back to the take-off spot ``home``."""
+        """Collision-free path from ``a`` back to the take-off spot ``home``,
+        keeping clear of the other drones' pads."""
         sa = self._snap(np.asarray(a, float))
-        path = [tuple(a)] + ([sa] if math.dist(sa, a) > 1e-6 else []) + self.transit.path(sa, tuple(home))[1:]
+        k = min(range(len(self.starts)), key=lambda j: math.dist(self.starts[j], home)) if self.starts else None
+        tp = self.transit
+        if k is not None and len(self.starts) > 1:
+            if k not in self._pad_tp:
+                self._pad_tp[k] = pad_avoiding(self.flyable, self.starts, k, 0.9 * self.min_sep)
+            tp = self._pad_tp[k]
+        path = [tuple(a)] + ([sa] if math.dist(sa, a) > 1e-6 else []) + tp.path(sa, tuple(home))[1:]
         out = [path[0]]
         for q in path[1:]:
             if math.dist(q, out[-1]) > 1e-6:
@@ -354,7 +362,12 @@ class MissionExecutor:
             work_n = [len(w) for w in wps]
             if self.return_home:
                 wps = [w + self._home_leg(w[-1], self.starts[k])[1:] for w, k in zip(wps, alive)]
-            delays, _, _ = resolve(wps, self.kin_air, ts, self.min_sep, max_delay=30.0)
+            if self.return_home:
+                wps, delays, _, _ = resolve_with_holds(wps, self.kin_air, ts, [n_ - 1 for n_ in work_n],
+                                                       self.min_sep, max_delay=30.0,
+                                                       landing_time=self.kin.takeoff_time)
+            else:
+                delays, _, _ = resolve(wps, self.kin_air, ts, self.min_sep, max_delay=30.0)
             plans = {}
             for i, k in enumerate(alive):
                 tt, kn = self.kin_air.timeline(wps[i], delays[i])

@@ -92,3 +92,21 @@ class TransitPlanner:
             u = prev[u]
         out.append(a)
         return out[::-1]
+
+
+def pad_avoiding(flyable, pads, k: int, radius: float) -> "TransitPlanner":
+    """Transit planner for drone ``k``'s flight home that keeps ``radius`` away
+    from every other drone's take-off pad, so a returning drone never passes over
+    a neighbour that is landing or waiting on the ground."""
+    from shapely.geometry import Point
+    from shapely.ops import unary_union
+    others = [Point(p).buffer(radius, 8) for j, p in enumerate(pads) if j != k]
+    region = flyable.difference(unary_union(others)) if others else flyable
+    if region.is_empty:
+        region = flyable
+    if isinstance(region, MultiPolygon):
+        # keep the part that reaches this drone's own pad (or the largest one)
+        own = Point(pads[k])
+        parts = sorted(region.geoms, key=lambda g: (g.distance(own), -g.area))
+        region = parts[0]
+    return TransitPlanner(region)

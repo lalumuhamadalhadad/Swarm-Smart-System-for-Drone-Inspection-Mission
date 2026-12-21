@@ -109,16 +109,32 @@ def main():
     ap.add_argument("--seeds", type=int, default=5, help="random seeds per nominal configuration")
     ap.add_argument("--fault-seeds", type=int, default=3, help="random seeds per fault scenario")
     ap.add_argument("--cases", nargs="*", default=None)
+    ap.add_argument("--restart", action="store_true", help="ignore finished runs in <out>/sim_runs.jsonl")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     jobs = jobs_for(Path(a.missions), a.seeds, a.fault_seeds, a.cases)
-    print(f"{len(jobs)} runs", flush=True)
-    rows = []
-    with ProcessPoolExecutor(a.jobs) as ex:
-        for i, r in enumerate(ex.map(_run, jobs)):
+    # finished runs are appended to a checkpoint, so an interrupted benchmark resumes
+    ckpt = out / "sim_runs.jsonl"
+    key = lambda r: (r["case"], r["method"], r["conditions"], r["scenario"], r["replanning"], r["seed"])
+    done = {}
+    if ckpt.exists() and not a.restart:
+        for line in ckpt.read_text().splitlines():
+            if line.strip():
+                r = json.loads(line)
+                done[key(r)] = r
+    elif ckpt.exists():
+        ckpt.unlink()
+    todo = [j for j in jobs if key(dict(zip(("case", "method", "conditions", "scenario", "replanning", "seed"),
+                                            j[:6]))) not in done]
+    print(f"{len(jobs)} runs, {len(jobs) - len(todo)} already done", flush=True)
+    rows = [done[k] for k in done]
+    with ProcessPoolExecutor(a.jobs) as ex, open(ckpt, "a") as fck:
+        for i, r in enumerate(ex.map(_run, todo)):
             rows.append(r)
-            print(f"[{i + 1}/{len(jobs)}] {r['case']:32s} {r['method']:17s} {r['conditions']:6s} {r['scenario']:11s} "
+            fck.write(json.dumps(r) + "\n")
+            fck.flush()
+            print(f"[{i + 1}/{len(todo)}] {r['case']:32s} {r['method']:17s} {r['conditions']:6s} {r['scenario']:11s} "
                   f"replan={r['replanning']!s:5s} seed {r['seed']}  cov@100 {r['coverage_100s_pct']:5.1f}  "
                   f"final {r['final_coverage_pct']:5.1f}  crashed {r['crashed']}", flush=True)
     with open(out / "sim_results.csv", "w", newline="") as f:
