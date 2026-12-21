@@ -1,0 +1,15 @@
+# planner, benchmarks
+numpy>=1.24
+scipy>=1.10
+shapely>=2.0
+matplotlib>=3.7
+# dashboard
+streamlit>=1.30
+plotly>=5.18
+pandas>=2.0
+# PyBullet simulation (swarm_sim + vendored gym-pybullet-drones); pybullet wheels exist for Python 3.8-3.11
+pybullet>=3.2.5
+gymnasium>=0.29
+pillow>=9
+# tests
+pytest>=7
