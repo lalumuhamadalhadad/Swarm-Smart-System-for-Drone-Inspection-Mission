@@ -90,10 +90,15 @@ class DronePlan:
     waypoints: List[XY]
     times: np.ndarray               # absolute knot times
     knots: np.ndarray
+    work_end: Optional[float] = None  # time the last lane is done (then the drone flies home and lands)
 
     @property
     def end(self) -> float:
         return float(self.times[-1])
+
+    @property
+    def done_working(self) -> float:
+        return self.end if self.work_end is None else self.work_end
 
     def pos(self, tau: float) -> np.ndarray:
         return sample_positions(self.times, self.knots, np.array([tau]))[0]
@@ -111,7 +116,8 @@ class MissionExecutor:
                  delays: Optional[Sequence[float]] = None, heading_deg: float = 90.0, overlap: float = 0.05,
                  wall_margin: float = 1.5, min_separation: float = 1.0, policy: Optional[ReplanPolicy] = None,
                  evaluator: Optional[CoverageEvaluator] = None, resolution: float = 0.1,
-                 base_lanes: Optional[Sequence[Lane]] = None):
+                 base_lanes: Optional[Sequence[Lane]] = None, return_home: bool = True,
+                 work_end_index: Optional[Sequence[Optional[int]]] = None):
         self.building, self.camera, self.kin = building, camera, kin
         self.kin_air = replace(kin, takeoff_time=0.0)
         self.policy = policy or ReplanPolicy()
@@ -121,14 +127,26 @@ class MissionExecutor:
         self.grid = CoverageGrid(self.ev)
         n = len(waypoints)
         delays = list(delays) if delays is not None else [0.0] * n
+        flyable = building.flyable(wall_margin)
+        self.flyable = flyable
+        self.transit = TransitPlanner(flyable)
+        self.return_home = return_home
         self.plans: List[DronePlan] = []
+        self.starts = [tuple(w[0][:2]) for w in waypoints]
+        work_idx = list(work_end_index) if work_end_index is not None else [None] * len(waypoints)
         for k, w in enumerate(waypoints):
             w = [tuple(p[:2]) for p in w]
+            j = work_idx[k]
+            if j is None:
+                j = len(w) - 1
+                if return_home and len(w) > 1 and math.dist(w[-1], w[0]) > 1e-6:
+                    w = w + self._home_leg(w[-1], w[0])[1:]
             t, kn = kin.timeline(w, delays[k])
-            self.plans.append(DronePlan(w, t, kn))
-        self.starts = [p.waypoints[0] for p in self.plans]
+            we = kin.timeline(w[:j + 1], delays[k])[0][-1] if (return_home and len(w) > 1) else None
+            self.plans.append(DronePlan(w, t, kn, we))
         self.n = n
         self.alive = [True] * n
+        self.retired = [False] * n      # finished and landed at home
         self._flown = [False] * n
         self.silent_since: List[Optional[float]] = [None] * n
         self.speed_est = [1.0] * n
@@ -142,12 +160,25 @@ class MissionExecutor:
         self._mopups, self._mopup_cov = 0, -1.0
         self.n_replans = 0
         self.log: List[ExecutionLog] = []
-        flyable = building.flyable(wall_margin)
-        self.flyable = flyable
-        self.transit = TransitPlanner(flyable)
         # the work to be done, as lanes; pieces still unseen are what gets re-allocated
         self.base_lanes = list(base_lanes) if base_lanes else make_lanes(building, camera, heading_deg, overlap,
                                                                          wall_margin)
+
+    def _home_leg(self, a: XY, home: XY) -> List[XY]:
+        """Collision-free path from ``a`` back to the take-off spot ``home``."""
+        sa = self._snap(np.asarray(a, float))
+        path = [tuple(a)] + ([sa] if math.dist(sa, a) > 1e-6 else []) + self.transit.path(sa, tuple(home))[1:]
+        out = [path[0]]
+        for q in path[1:]:
+            if math.dist(q, out[-1]) > 1e-6:
+                out.append(q)
+        return out
+
+    def retire(self, k: int, t: float) -> None:
+        """Drone k is back home and landed: no longer available, not a failure."""
+        if not self.retired[k]:
+            self.retired[k] = True
+            self.log.append(ExecutionLog(t, "home", f"drone {k} landed at its take-off spot"))
 
     # ---- what the drones should do -------------------------------------------------
     def plan_end(self, k: int) -> float:
@@ -189,11 +220,11 @@ class MissionExecutor:
             if len(h) >= 2 and h[-1][0] - h[0][0] >= 3.0:
                 rate = (h[-1][1] - h[0][1]) / (h[-1][0] - h[0][0])
                 # only meaningful while flying a leg (not hovering on a delay or finished)
-                if progress[k] < self.plans[k].end - 0.5 and progress[k] > self.plans[k].times[0] + 0.5:
+                if progress[k] < self.plans[k].done_working - 0.5 and progress[k] > self.plans[k].times[0] + 0.5:
                     self.speed_est[k] = float(np.clip(rate, 0.1, 1.0))
         reason = None
         for k in range(self.n):
-            if not self.alive[k]:
+            if not self.alive[k] or self.retired[k]:
                 continue
             if not healthy[k]:
                 if self.silent_since[k] is None:
@@ -207,16 +238,16 @@ class MissionExecutor:
         if not self.policy.enabled:
             return False
         if reason is None and t - self.last_replan >= self.policy.min_interval:
-            alive = [k for k in range(self.n) if self.alive[k]]
+            alive = [k for k in range(self.n) if self.alive[k] and not self.retired[k]]
             for k in alive:
                 t0, p0, r = self._sched[k]
                 lag = (p0 + r * (t - t0) - progress[k]) / max(r, 1e-3)
-                if lag > self.policy.lag_threshold and progress[k] < self.plans[k].end - 0.5:
+                if lag > self.policy.lag_threshold and progress[k] < self.plans[k].done_working - 0.5:
                     reason = f"drone {k} {lag:.1f}s behind schedule"
                     break
             if reason is None:
-                idle = [k for k in alive if progress[k] >= self.plans[k].end - 1e-6]
-                busy_left = max((((self.plans[j].end - progress[j]) / max(self.speed_est[j], 0.1))
+                idle = [k for k in alive if progress[k] >= self.plans[k].done_working - 1e-6]
+                busy_left = max((((self.plans[j].done_working - progress[j]) / max(self.speed_est[j], 0.1))
                                  for j in alive if j not in idle), default=0.0)
                 if idle and busy_left > self.policy.idle_threshold:
                     reason = f"drone {idle[0]} idle, {busy_left:.0f}s of work left elsewhere"
@@ -292,17 +323,15 @@ class MissionExecutor:
         the best (model-predictive re-planning). Candidates: keep the current plans
         (only valid if nobody was lost), and re-allocate the unseen lane pieces with
         and without local search."""
-        alive = [k for k in range(self.n) if self.alive[k]]
+        alive = [k for k in range(self.n) if self.alive[k] and not self.retired[k]]
         self.last_replan = t
         if not alive:
             return False
         cur = {k: (float(positions[k][0]), float(positions[k][1])) for k in alive}
         lanes = self.remaining_lanes()
         if not lanes:
-            for k in alive:
-                self.plans[k] = self._hover_plan(cur[k], t)
-            self.log.append(ExecutionLog(t, "replan", f"{reason}: nothing left, holding"))
-            return True
+            self.log.append(ExecutionLog(t, "keep", f"{reason}: nothing left to fly"))
+            return False
         rates = {k: max(self.speed_est[k], 0.1) for k in alive}
         cands = [("keep", None)]
         starts = [self._snap(np.array(cur[k])) for k in alive]
@@ -322,11 +351,15 @@ class MissionExecutor:
                     poly = [cur[k]] + poly
                 wps.append(poly)
                 ts.append(tt)
+            work_n = [len(w) for w in wps]
+            if self.return_home:
+                wps = [w + self._home_leg(w[-1], self.starts[k])[1:] for w, k in zip(wps, alive)]
             delays, _, _ = resolve(wps, self.kin_air, ts, self.min_sep, max_delay=30.0)
             plans = {}
             for i, k in enumerate(alive):
                 tt, kn = self.kin_air.timeline(wps[i], delays[i])
-                plans[k] = DronePlan(wps[i], tt + t, kn)
+                we = self.kin_air.timeline(wps[i][:work_n[i]], delays[i])[0][-1] + t if work_n[i] < len(wps[i]) else None
+                plans[k] = DronePlan(wps[i], tt + t, kn, we)
             cands.append(("reallocate" + ("+LS" if improve else ""), plans))
         scored = []
         for name, plans in cands:
@@ -378,6 +411,7 @@ class MissionExecutor:
 
     def summary(self) -> Dict:
         return {"replans": self.n_replans, "lost": [k for k in range(self.n) if not self.alive[k]],
+                "home": [k for k in range(self.n) if self.retired[k]],
                 "speed_estimate": self.speed_est, "log": [e.__dict__ for e in self.log]}
 
 
@@ -397,12 +431,13 @@ def simulate_execution(building: Building, camera: Camera, kin: KinematicModel, 
                        heading_deg: float = 90.0, overlap: float = 0.05, wall_margin: float = 1.5,
                        min_separation: float = 1.0, horizon: float = 200.0, dt: float = 0.1,
                        evaluator: Optional[CoverageEvaluator] = None,
-                       base_lanes: Optional[Sequence[Lane]] = None) -> ExecutionResult:
+                       base_lanes: Optional[Sequence[Lane]] = None,
+                       work_end_index: Optional[Sequence[Optional[int]]] = None) -> ExecutionResult:
     """Fly the mission with the point-mass model, inject ``disturbances`` and let
     the executor re-plan. Each drone advances along its *current* plan at its
     physical speed factor (1, or ``factor`` after a ``slow`` disturbance)."""
     ex = MissionExecutor(building, camera, kin, waypoints, delays, heading_deg, overlap, wall_margin,
-                         min_separation, policy, evaluator, base_lanes=base_lanes)
+                         min_separation, policy, evaluator, base_lanes=base_lanes, work_end_index=work_end_index)
     n = ex.n
     tq = np.arange(0.0, horizon + 1e-9, dt)
     T = len(tq)
@@ -429,8 +464,10 @@ def simulate_execution(building: Building, camera: Camera, kin: KinematicModel, 
                 p = ex.plans[k]
                 tau[k] = min(tau[k] + rate[k] * dt, max(p.end, tau[k]))
                 cur[k] = np.array(p.pos(tau[k]))
+            if not dead[k] and ex.alive[k] and tau[k] >= ex.plans[k].end - 1e-9 and ex.plans[k].work_end is not None:
+                ex.retire(k, t)
             pos[k, i] = cur[k]
-            active[k, i] = ex.alive[k] and not dead[k] and ex.airborne(k, tau[k])
+            active[k, i] = ex.alive[k] and not dead[k] and not ex.retired[k] and ex.airborne(k, tau[k])
         ex.observe(t, [pos[k, i] for k in range(n)], tau, [not d for d in dead],
                    imaging=[bool(active[k, i]) for k in range(n)])
     tracks = []
@@ -452,4 +489,4 @@ def execute_mission(m, disturbances: Sequence[Disturbance] = (), policy: Optiona
     return simulate_execution(m.building, m.camera, m.kin, m.waypoints, m.delays, disturbances, pol,
                               heading_deg=c.heading_deg, overlap=c.overlap, wall_margin=c.wall_margin,
                               min_separation=c.min_separation, horizon=h, evaluator=evaluator,
-                              base_lanes=m.lanes)
+                              base_lanes=m.lanes, work_end_index=m.meta.get("work_end_index"))

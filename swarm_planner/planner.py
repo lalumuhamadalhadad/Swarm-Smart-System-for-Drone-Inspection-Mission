@@ -41,6 +41,7 @@ class PlannerConfig:
     completeness_target: float = 99.0  # % final coverage below which a penalty applies
     completeness_weight: float = 1.0
     resolution: float = 0.1        # coverage raster (m)
+    return_home: bool = True      # fly back to the take-off spot and land after the last lane
     layout: int = 0                # 0: one sweep direction for the whole floor; i > 0: the i-th cell
                                    # decomposition (non-convex floors), each cell with its own direction
 
@@ -121,13 +122,20 @@ def plan_mission(building: Building, starts: Sequence[XY], camera: Camera = None
             t, dirs = rc.route(k, order)
             wps.append(rc.polyline(k, order, dirs))
             ts.append(t)
+        # every drone flies back to its take-off spot and lands, so no two drones
+        # are left hovering at a shared end point; the return legs are deconflicted too
+        work_idx = [len(w) - 1 for w in wps]
+        if cfg.return_home:
+            wps = [w + _home_leg(tp, w[-1], starts[k])[1:] for k, w in enumerate(wps)]
         dl, conflicts, _ = resolve(wps, kin, ts, cfg.min_separation)
         span = max((t + d for t, d in zip(ts, dl)), default=0.0)
-        candidates.append((len(conflicts), span, sum(ts), sol, wps, ts, dl, conflicts))
+        candidates.append((len(conflicts), span, sum(ts), sol, wps, ts, dl, conflicts, work_idx))
     candidates.sort(key=lambda c: (c[0], round(c[1], 6), c[2]))
-    _, _, _, sol, waypoints, times, delays, conflicts = candidates[0]
+    _, _, _, sol, waypoints, times, delays, conflicts, work_idx = candidates[0]
     m = Mission(building, camera, kin, cfg, [tuple(s) for s in starts], waypoints, delays, lanes,
                 sol.routes, times, meta={"unresolved_conflicts": len(conflicts)})
+    if cfg.return_home:
+        m.meta["work_end_index"] = work_idx
     if cell_headings is not None:
         m.meta["cells"] = [[list(c) for c in cell.exterior.coords[:-1]] for cell in layouts[cfg.layout]]
         m.meta["cell_headings_deg"] = cell_headings
@@ -135,6 +143,17 @@ def plan_mission(building: Building, starts: Sequence[XY], camera: Camera = None
         h = eval_horizon if eval_horizon is not None else max(cfg.horizon, m.makespan + 5)
         m.coverage = evaluate_paths(building, camera, kin, waypoints, delays, h, cfg.resolution, evaluator)
     return m
+
+
+def _home_leg(tp: TransitPlanner, a: XY, home: XY) -> List[XY]:
+    if math.dist(a, home) < 1e-6:
+        return [tuple(a)]
+    path = tp.path(tuple(a), tuple(home))
+    out = [tuple(path[0])]
+    for q in path[1:]:
+        if math.dist(q, out[-1]) > 1e-6:
+            out.append(tuple(q))
+    return out
 
 
 def score_mission(m: Mission) -> float:

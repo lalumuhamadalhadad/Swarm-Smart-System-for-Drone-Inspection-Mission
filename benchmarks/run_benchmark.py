@@ -35,16 +35,19 @@ HORIZON = 100.0
 LONG = 600.0
 
 
-def summarize(name, ev, kin, paths, delays=None, extra=None):
+def summarize(name, ev, kin, paths, delays=None, extra=None, work_end=None):
     res = ev.evaluate(paths, kin, LONG, delays)
+    # distances count the inspection flight only (up to the last lane), so the
+    # return-to-home legs of the new planner don't skew the comparison
+    work = [p[:j + 1] for p, j in zip(paths, work_end)] if work_end else paths
     row = {
         "method": name,
         "coverage_100s_pct": res.coverage_at(HORIZON),
         "coverage_final_pct": float(res.curve[-1]),
         "time_to_90pct_s": res.time_to(90.0),
         "time_to_95pct_s": res.time_to(95.0),
-        "total_distance_m": sum(path_length(p) for p in paths),
-        "max_drone_distance_m": max(path_length(p) for p in paths),
+        "total_distance_m": sum(path_length(p) for p in work),
+        "max_drone_distance_m": max(path_length(p) for p in work),
         "waypoints": sum(len(p) for p in paths),
         "redundant_pct": res.redundant_pct,
         "min_separation_m": res.min_separation,
@@ -138,7 +141,7 @@ def main():
         t0 = time.time()
         opt = optimize_mission(b, starts, cam, kin, PlannerConfig(horizon=HORIZON), n_iter=args.bo_iters, seed=0)
         m = opt.best
-        r, res = summarize("swarm_planner", ev, kin, m.waypoints, m.delays,
+        r, res = summarize("swarm_planner", ev, kin, m.waypoints, m.delays, work_end=m.meta.get("work_end_index"),
                            extra={"opt_time_s": time.time() - t0,
                                   "params": f"heading {m.config.heading_deg:.1f} deg, overlap {m.config.overlap:.3f}, splits {m.config.lane_splits}, wall margin {m.config.wall_margin:.2f} m",
                                   "makespan_s": m.makespan})

@@ -11,6 +11,10 @@ pasted by hand) with a much smaller pipeline:
 Disturbances (``fail:k@t``, ``slow:k@txf``) are injected to test the swarm's
 reaction. Drones that crash on their own (z < 0.3 m after take-off) are treated
 exactly like a failure, so the swarm also recovers from real physics accidents.
+
+``conditions`` (:mod:`swarm_sim.realism`) adds aerodynamics (drag, ground effect,
+downwash), wind with gusts, a noisy state estimate for the controller, battery
+drain with return-to-launch, and a ray-cast body-fixed camera.
 """
 from __future__ import annotations
 
@@ -39,6 +43,9 @@ from swarm_planner.execution import Disturbance, MissionExecutor, ReplanPolicy
 from swarm_planner.geometry import Building
 from swarm_planner.kinematics import KinematicModel
 from swarm_planner.mission_io import load_mission
+from swarm_planner.execution import DronePlan
+
+from .realism import PRESETS, Battery, Conditions, RayCastCamera, StateEstimator, Wind
 
 
 def build_walls(client: int, building: Building, wall_height: float = 3.0, thickness: float = 0.15) -> List[int]:
@@ -91,13 +98,18 @@ class SmoothReference:
 def run_mission(mission, gui: bool = False, disturbances: Sequence[Disturbance] = (), replan: bool = True,
                 duration: Optional[float] = None, out_dir: Optional[str] = None, horizon: float = 100.0,
                 ctrl_freq: int = 48, pyb_freq: int = 240, realtime: bool = False, quiet: bool = True,
-                policy: Optional[ReplanPolicy] = None) -> Dict:
-    """Fly ``mission`` (path or dict from ``load_mission``) in PyBullet and return a summary dict."""
+                policy: Optional[ReplanPolicy] = None, conditions: Optional[Conditions] = None) -> Dict:
+    """Fly ``mission`` (path or dict from ``load_mission``) in PyBullet and return a summary dict.
+
+    ``conditions`` (see :mod:`swarm_sim.realism`) sets the physics, wind, sensor noise,
+    battery and camera model; the default is the ``ideal`` preset."""
     import pybullet as p
     from gym_pybullet_drones.control.DSLPIDControl import DSLPIDControl
     from gym_pybullet_drones.envs.CtrlAviary import CtrlAviary
     from gym_pybullet_drones.utils.enums import DroneModel, Physics
 
+    cond = conditions or PRESETS["ideal"]
+    rng = np.random.default_rng(cond.seed)
     d = load_mission(mission) if isinstance(mission, (str, os.PathLike)) else mission
     building: Building = d["building_obj"]
     alt = float(d.get("altitude_m", 2.0))
@@ -113,31 +125,52 @@ def run_mission(mission, gui: bool = False, disturbances: Sequence[Disturbance] 
     ex = MissionExecutor(building, camera, kin, wps, delays, heading_deg=float(pl.get("heading_deg", _dominant_heading(wps))),
                          overlap=float(pl.get("overlap", 0.05)), wall_margin=float(pl.get("wall_margin", 1.5)),
                          min_separation=float(pl.get("min_separation", 1.0)), policy=policy,
-                         resolution=0.1, base_lanes=d.get("lane_objs") or None)
+                         resolution=0.1, base_lanes=d.get("lane_objs") or None,
+                         work_end_index=[dr.get("work_end_index") for dr in d["drones"]])
     planned_end = max(pp.end for pp in ex.plans)
     duration = duration or max(horizon, planned_end * 1.6 + 20.0)
 
-    def _mute():
-        if quiet:
-            return open(os.devnull, "w")
-        return None
+    class Aviary(CtrlAviary):
+        """CtrlAviary whose rotor-drag model uses the air-relative velocity, so wind acts on the drones."""
+        WIND = np.zeros(3)
+        BODY_CDA = 0.0
+
+        def _drag(self, rpm, k):
+            R = np.array(p.getMatrixFromQuaternion(self.quat[k, :])).reshape(3, 3)
+            v_rel = np.asarray(self.vel[k, :]) - self.WIND
+            f = -self.DRAG_COEFF * np.sum(2 * np.pi * np.asarray(rpm) / 60) * (R.T @ v_rel)
+            # quadratic airframe drag, 0.5 * rho * CdA * |v| v (world frame -> body frame)
+            f = f - R.T @ (0.5 * 1.225 * self.BODY_CDA * np.linalg.norm(v_rel) * v_rel)
+            p.applyExternalForce(self.DRONE_IDS[k], 4, forceObj=f.tolist(), posObj=[0, 0, 0], flags=p.LINK_FRAME,
+                                 physicsClientId=self.CLIENT)
 
     init = np.array([[w[0][0], w[0][1], 0.05] for w in wps])
-    devnull = _mute()
     old = sys.stdout
-    if devnull:
-        sys.stdout = devnull
+    if quiet:
+        sys.stdout = open(os.devnull, "w")
     try:
-        env = CtrlAviary(drone_model=DroneModel.CF2X, num_drones=n, initial_xyzs=init,
-                         initial_rpys=np.zeros((n, 3)), physics=Physics.PYB, pyb_freq=pyb_freq,
-                         ctrl_freq=ctrl_freq, gui=gui, record=False, obstacles=False, user_debug_gui=False)
+        physics = Physics.PYB if cond.physics == "ideal" else Physics.PYB_GND_DRAG_DW
+        env = Aviary(drone_model=DroneModel.CF2X, num_drones=n, initial_xyzs=init,
+                     initial_rpys=np.zeros((n, 3)), physics=physics, pyb_freq=pyb_freq,
+                     ctrl_freq=ctrl_freq, gui=gui, record=False, obstacles=False, user_debug_gui=False)
         ctrls = [DSLPIDControl(drone_model=DroneModel.CF2X) for _ in range(n)]
     finally:
+        if quiet:
+            sys.stdout.close()
         sys.stdout = old
+    env.BODY_CDA = 0.0 if cond.physics == "ideal" else cond.body_cda
     client = env.getPyBulletClient()
     build_walls(client, building)
     if gui:
         _draw_plans(client, ex, alt)
+    wind = Wind(cond, rng)
+    estimator = StateEstimator(cond, n, rng)
+    battery = Battery(cond, n, env.KF, env.PROP_RADIUS, env.M) if cond.battery else None
+    raycam = None
+    if cond.camera == "raycast":
+        from shapely.ops import unary_union
+        blockers = unary_union([building.outline.exterior] + [o for o in building.obstacles])
+        raycam = RayCastCamera(ex.ev, camera, client, env.DRONE_IDS, blockers)
     ref = SmoothReference()
     dt = 1.0 / ctrl_freq
     mon_every = max(1, int(round(ctrl_freq / 10)))
@@ -146,17 +179,22 @@ def run_mission(mission, gui: bool = False, disturbances: Sequence[Disturbance] 
     rate = [1.0] * n
     failed = [False] * n
     crashed = [False] * n
+    rtl = [None] * n          # return-to-launch plan (DronePlan) once the battery is low
+    landed = [False] * n
+    yaw_cmd = [0.0] * n
     plan_ids = [id(pp) for pp in ex.plans]
     climbed = [False] * n
     pending = sorted(disturbances, key=lambda e: e.time)
     rows, curve = [], []
     min_sep = math.inf
+    track_err = []
     obs, _ = env.reset()
     steps = int(duration * ctrl_freq)
     wall0 = time.time()
     done_at = None
     for i in range(steps):
         t = i * dt
+        env.WIND = wind.step(dt)
         while pending and pending[0].time <= t + 1e-9:
             e = pending.pop(0)
             if e.kind == "fail":
@@ -165,36 +203,71 @@ def run_mission(mission, gui: bool = False, disturbances: Sequence[Disturbance] 
                 rate[e.drone] = e.factor
         for k in range(n):
             st = obs[k]
-            if failed[k] or crashed[k]:
+            if failed[k] or crashed[k] or landed[k] or (battery is not None and battery.energy[k] <= 0):
                 action[k] = 0.0
                 continue
-            if id(ex.plans[k]) != plan_ids[k]:
-                plan_ids[k] = id(ex.plans[k])
+            if battery is not None and rtl[k] is None and climbed[k] and battery.charge(k) < cond.rtl_fraction:
+                rtl[k] = _rtl_plan(ex, st[:2], ex.starts[k], t)
                 tau[k] = t
-            plan = ex.plans[k]
-            tau[k] = min(tau[k] + rate[k] * dt, max(plan.end, tau[k]))
-            xy, vxy = ref(plan, tau[k], rate[k])
+            if rtl[k] is not None:
+                plan, r_ = rtl[k], 1.0
+                tau[k] = min(tau[k] + dt, plan.end + 3.0)
+            else:
+                if id(ex.plans[k]) != plan_ids[k]:
+                    plan_ids[k] = id(ex.plans[k])
+                    tau[k] = t
+                plan, r_ = ex.plans[k], rate[k]
+                lim = plan.end + 3.0 if plan.work_end is not None else max(plan.end, tau[k])
+                tau[k] = min(tau[k] + r_ * dt, lim)
+            xy, vxy = ref(plan, min(tau[k], plan.end), r_)
             if not climbed[k]:
                 t0, t1 = plan.times[0], plan.times[min(1, len(plan.times) - 1)]
                 frac = 0.0 if tau[k] < t0 else (1.0 if t1 <= t0 else min(1.0, (tau[k] - t0) / (t1 - t0)))
                 z = 0.05 + (alt - 0.05) * (0.5 - 0.5 * math.cos(math.pi * frac))
                 if frac >= 1.0:
                     climbed[k] = True
+            elif (rtl[k] is not None or plan.work_end is not None) and tau[k] > plan.end:
+                if rtl[k] is None and not ex.retired[k]:
+                    ex.retire(k, t)       # work done and back home: no longer counted for re-planning
+                z = max(0.05, alt * (1.0 - (tau[k] - plan.end) / 3.0))   # descend at the take-off spot
+                if tau[k] >= plan.end + 3.0 - 1e-9 and st[2] < 0.15:
+                    landed[k] = True
             else:
                 z = alt
+            if raycam is not None and math.hypot(vxy[0], vxy[1]) > 0.15:
+                # body-fixed camera: yaw into the direction of travel (rate-limited)
+                want = math.atan2(vxy[1], vxy[0])
+                dy = (want - yaw_cmd[k] + math.pi) % (2 * math.pi) - math.pi
+                yaw_cmd[k] += max(-2.0 * dt, min(2.0 * dt, dy))
             target = np.array([xy[0], xy[1], z])
             tvel = np.array([vxy[0], vxy[1], 0.0])
-            action[k], _, _ = ctrls[k].computeControlFromState(control_timestep=dt, state=st, target_pos=target,
-                                                               target_rpy=np.zeros(3), target_vel=tvel)
+            est = estimator(k, st, dt)
+            if climbed[k] and rtl[k] is None:
+                track_err.append(float(np.linalg.norm(st[0:2] - target[0:2])))
+            action[k], _, _ = ctrls[k].computeControlFromState(control_timestep=dt, state=est, target_pos=target,
+                                                               target_rpy=np.array([0.0, 0.0, yaw_cmd[k]]),
+                                                               target_vel=tvel)
+        if battery is not None:
+            for k in range(n):
+                battery.step(k, action[k], dt, flying=not (landed[k] or failed[k] or crashed[k]) and (climbed[k] or tau[k] > ex.plans[k].times[0]))
         obs, _, _, _, _ = env.step(action)
         pos = obs[:, 0:3]
         for k in range(n):
-            if climbed[k] and not failed[k] and not crashed[k] and pos[k, 2] < 0.3:
+            if (climbed[k] and not failed[k] and not crashed[k] and rtl[k] is None and not ex.retired[k]
+                    and pos[k, 2] < 0.3):
                 crashed[k] = True
         if i % mon_every == 0:
-            healthy = [not (failed[k] or crashed[k]) for k in range(n)]
+            healthy = [not (failed[k] or crashed[k] or rtl[k] is not None) for k in range(n)]
             imaging = [healthy[k] and climbed[k] and pos[k, 2] > 0.8 * alt for k in range(n)]
-            ex.observe(t, [pos[k, :2] for k in range(n)], tau, healthy, imaging=imaging)
+            if raycam is not None:
+                for k in range(n):
+                    if imaging[k]:
+                        cells = raycam.visible_cells(pos[k], obs[k][3:7], env.DRONE_IDS[k])
+                        if cells is not None:
+                            ex.grid.stamp_cells(cells[0], cells[1], t)
+                ex.observe(t, [pos[k, :2] for k in range(n)], tau, healthy, imaging=[False] * n)
+            else:
+                ex.observe(t, [pos[k, :2] for k in range(n)], tau, healthy, imaging=imaging)
             cov = ex.grid.percent()
             curve.append((t, cov))
             fl = [k for k in range(n) if imaging[k]]
@@ -203,10 +276,13 @@ def run_mission(mission, gui: bool = False, disturbances: Sequence[Disturbance] 
                     min_sep = min(min_sep, float(np.linalg.norm(pos[fl[a]] - pos[fl[b]])))
             if i % (mon_every * 5) == 0:
                 rows.append([round(t, 2), round(cov, 3)] + [round(float(v), 3) for k in range(n) for v in pos[k]]
-                            + [int(h) for h in healthy])
+                            + [int(h) for h in healthy]
+                            + ([round(battery.charge(k) * 100, 2) for k in range(n)] if battery is not None else []))
             alive = [k for k in range(n) if healthy[k]]
             all_done = all(tau[k] >= ex.plans[k].end - 1e-6 for k in alive)
-            if t > horizon and (all_done or not alive) and done_at is None:
+            homing = any((rtl[k] is not None or ex.retired[k]) and not landed[k]
+                         and not (failed[k] or crashed[k]) for k in range(n))
+            if t > horizon and (all_done or not alive) and not homing and done_at is None:
                 done_at = t
             if done_at is not None and t > done_at + 2.0:
                 break
@@ -235,6 +311,15 @@ def run_mission(mission, gui: bool = False, disturbances: Sequence[Disturbance] 
         "crashed_drones": [k for k in range(n) if crashed[k]],
         "failed_drones": [k for k in range(n) if failed[k]],
         "min_separation_m": None if min_sep == math.inf else min_sep,
+        "returned_low_battery": [k for k in range(n) if rtl[k] is not None],
+        "landed_drones": [k for k in range(n) if landed[k]],
+        "tracking_error_mean_m": float(np.mean(track_err)) if track_err else None,
+        "tracking_error_p95_m": float(np.percentile(track_err, 95)) if track_err else None,
+        "energy_used_j": [round(float(e), 1) for e in battery.used] if battery is not None else None,
+        "battery_left_pct": [round(float(battery.charge(k)) * 100, 1) for k in range(n)] if battery is not None else None,
+        "coverage_per_wh": (float(cs[-1]) / (float(battery.used.sum()) / 3600.0)
+                            if battery is not None and battery.used.sum() > 0 else None),
+        "conditions": cond.to_dict(),
         "wall_clock_s": time.time() - wall0,
         **{f"executor_{k}": v for k, v in ex.summary().items()},
     }
@@ -245,11 +330,20 @@ def run_mission(mission, gui: bool = False, disturbances: Sequence[Disturbance] 
         with open(out / "timeseries.csv", "w", newline="") as f:
             w = csv.writer(f)
             w.writerow(["t", "coverage_pct"] + [f"d{k}_{a}" for k in range(n) for a in "xyz"]
-                       + [f"d{k}_ok" for k in range(n)])
+                       + [f"d{k}_ok" for k in range(n)]
+                       + ([f"d{k}_battery_pct" for k in range(n)] if rows and len(rows[0]) > 2 + 4 * n else []))
             w.writerows(rows)
         np.save(out / "coverage_first_seen.npy", ex.grid.first)
         _plot(out / "coverage.png", ex, rows, ts, cs, n, summary)
     return summary
+
+
+def _rtl_plan(ex: MissionExecutor, here, home, t: float) -> DronePlan:
+    """Collision-free path back to the take-off spot, timed from now."""
+    a = ex._snap(np.asarray(here, float))
+    path = [tuple(map(float, here))] + ex.transit.path(a, tuple(home))
+    times, knots = ex.kin_air.timeline(path, 0.0)
+    return DronePlan(path, times + t, knots)
 
 
 def _dominant_heading(wps) -> float:

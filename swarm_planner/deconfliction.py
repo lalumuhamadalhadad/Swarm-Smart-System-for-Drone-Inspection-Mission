@@ -12,9 +12,10 @@ import numpy as np
 
 from .kinematics import KinematicModel, sample_positions
 
-# Drones count from the end of their climb to the end of their plan. A drone on
-# the ground (waiting for its start delay) is not a conflict; a drone hovering
-# above its take-off spot is, so nobody is routed through it.
+# Drones count from the end of their climb to the end of their plan (or to the
+# start of the final approach to the landing pad). A drone on the ground (waiting
+# for its start delay) is not a conflict; a drone hovering above its take-off
+# spot is, so nobody is routed through it.
 
 
 def find_conflicts(paths, kin: KinematicModel, delays, min_sep: float, dt: float = 0.1, ignore_ground: bool = True):
@@ -26,10 +27,17 @@ def find_conflicts(paths, kin: KinematicModel, delays, min_sep: float, dt: float
         t_end = max(t_end, times[-1])
     tq = np.arange(0.0, t_end + dt, dt)
     pos = [sample_positions(t, k, tq) for t, k in tracks]
-    # a drone counts from the end of its climb until the end of its plan
+    # a drone counts from the end of its climb until the end of its plan; a plan
+    # that ends back at its take-off spot stops counting on the final approach
+    # (the last ``min_sep`` metres), the mirror image of the climb
     airborne = []
-    for (t, k), dl, p in zip(tracks, delays, pos):
-        airborne.append((tq >= dl + kin.takeoff_time) & (tq <= t[-1]))
+    for pts, (t, k), dl, p in zip(paths, tracks, delays, pos):
+        mask = (tq >= dl + kin.takeoff_time) & (tq <= t[-1])
+        if len(pts) > 1 and np.hypot(pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]) < 1e-6:
+            far = np.nonzero(mask & (np.linalg.norm(p - np.asarray(pts[-1][:2]), axis=1) >= min_sep))[0]
+            if len(far):
+                mask &= tq <= tq[far[-1]]
+        airborne.append(mask)
     conflicts = []
     min_d = float("inf")
     for a in range(len(paths)):

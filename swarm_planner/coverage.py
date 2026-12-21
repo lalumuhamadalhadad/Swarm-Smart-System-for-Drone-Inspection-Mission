@@ -182,6 +182,11 @@ class CoverageGrid:
     def stamp(self, x: float, y: float, heading: float, t: float) -> None:
         self.ev.stamp(self.first, x, y, heading, t)
 
+    def stamp_cells(self, iy: np.ndarray, ix: np.ndarray, t: float) -> None:
+        """Mark explicit cells (e.g. from a ray-cast camera) as seen at ``t``."""
+        sub = self.first[iy, ix]
+        self.first[iy, ix] = np.minimum(sub, t)
+
     def percent(self) -> float:
         return float(np.isfinite(self.first[self.ev.mask]).sum() / max(self.ev.n_cells, 1) * 100.0)
 

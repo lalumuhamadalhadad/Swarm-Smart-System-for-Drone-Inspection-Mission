@@ -24,6 +24,7 @@ def mission_to_dict(m) -> Dict:
         "drones": [
             {"id": k, "start": list(m.starts[k]), "start_delay_s": m.delays[k],
              "planned_time_s": m.drone_times[k],
+             "work_end_index": (m.meta.get("work_end_index") or [None] * len(m.waypoints))[k],
              "waypoints": [[round(x, 3), round(y, 3), alt] for x, y in wps]}
             for k, wps in enumerate(m.waypoints)
         ],

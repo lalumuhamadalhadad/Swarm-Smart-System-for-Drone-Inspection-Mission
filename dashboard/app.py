@@ -354,7 +354,15 @@ with tabs[4]:
              "with the same re-planning layer. Headless here; for the 3-D window run "
              "`python -m swarm_sim mission.json --gui` locally.")
     distp = disturbance_controls("pb_")
-    rp = st.checkbox("Re-planning on", value=True, key="pb_rp")
+    c1, c2, c3, c4 = st.columns(4)
+    preset = c1.selectbox("Conditions", ["ideal", "indoor", "windy"], index=1, key="pb_cond",
+                          help="ideal: no drag, wind or noise, ideal footprint (fast). indoor: drag, ground effect, "
+                               "downwash, 0.5 m/s draughts, 5 cm positioning noise, IMU noise, battery drain, "
+                               "ray-cast camera. windy: indoor with 2 m/s wind and 0.8 m/s gusts.")
+    seed = c2.number_input("Random seed", 0, 999, 0, key="pb_seed")
+    low_bat = c3.slider("Drone 0 starting battery (%)", 20, 100, 100, 5, key="pb_bat",
+                        help="Below 15 % a drone returns to launch and the others take over its lanes.")
+    rp = c4.checkbox("Re-planning on", value=True, key="pb_rp")
     if st.button("Fly in PyBullet", key="pb_go"):
         try:
             from swarm_sim import run_mission
@@ -363,10 +371,16 @@ with tabs[4]:
                 mp = Path(td) / "mission.json"
                 mp.write_text(json.dumps(mission_to_dict(m)))
                 with st.spinner("Simulating in PyBullet..."):
-                    sm = run_mission(str(mp), disturbances=distp, replan=rp, out_dir=td, horizon=horizon)
+                    from swarm_sim.realism import conditions
+                    over = {"seed": int(seed)}
+                    if low_bat < 100:
+                        over.update(initial_charge={0: low_bat / 100.0}, battery=True)
+                    sm = run_mission(str(mp), disturbances=distp, replan=rp, out_dir=td, horizon=horizon,
+                                     conditions=conditions(preset, **over))
                 ts = pd.read_csv(Path(td) / "timeseries.csv")
                 png = (Path(td) / "coverage.png").read_bytes()
-            st.session_state["pybullet"] = {"summary": sm, "ts": ts, "png": png, "dist": distp}
+            st.session_state["pybullet"] = {"summary": sm, "ts": ts, "png": png,
+                                            "dist": distp or preset != "ideal" or low_bat < 100}
         except ImportError as e:
             st.error(f"PyBullet is not available: {e}")
     PB = st.session_state.get("pybullet")
@@ -380,6 +394,16 @@ with tabs[4]:
         cols[2].metric("Time to 95 %", "never" if sm["time_to_95pct_s"] is None else f"{sm['time_to_95pct_s']:.0f} s")
         cols[3].metric("Crashed drones", len(sm["crashed_drones"]))
         cols[4].metric("Re-plans", sm["executor_replans"])
+        if sm.get("tracking_error_mean_m") is not None:
+            cols = st.columns(4)
+            cols[0].metric("Tracking error mean / p95", f"{sm['tracking_error_mean_m'] * 100:.0f} / "
+                                                         f"{sm['tracking_error_p95_m'] * 100:.0f} cm")
+            cols[1].metric("Min separation", "-" if sm["min_separation_m"] is None else f"{sm['min_separation_m']:.2f} m")
+            if sm.get("energy_used_j"):
+                cols[2].metric("Energy used", f"{sum(sm['energy_used_j']) / 1000:.2f} kJ",
+                               f"{sm['coverage_per_wh']:.0f} % coverage per Wh", delta_color="off")
+                cols[3].metric("Battery left (min)", f"{min(sm['battery_left_pct']):.0f} %",
+                               f"{len(sm['returned_low_battery'])} returned on low battery", delta_color="off")
         st.image(PB["png"], width="stretch")
         st.dataframe(pd.DataFrame(sm["executor_log"]), width="stretch", hide_index=True)
 
@@ -431,5 +455,6 @@ with tabs[7]:
     st.download_button("Download mission JSON", json.dumps(md, indent=2), file_name=fname, mime="application/json")
     st.code(f"python -m swarm_sim {fname} --gui               # fly it in PyBullet\n"
             f"python -m swarm_sim {fname} --fail 0@30         # with a drone lost at 30 s\n"
+            f"python -m swarm_sim {fname} --conditions windy --seed 3   # drag, wind, sensor noise, battery\n"
             f"python -m swarm_planner check {fname} --slow 1@20x0.5   # fast what-if", language="bash")
     st.json(md["metrics"])
