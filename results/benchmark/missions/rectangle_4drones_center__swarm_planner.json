@@ -49,6 +49,7 @@
     "completeness_target": 99.0,
     "completeness_weight": 1.0,
     "resolution": 0.1,
+    "return_home": true,
     "layout": 0
   },
   "drones": [
@@ -60,6 +61,7 @@
       ],
       "start_delay_s": 0.0,
       "planned_time_s": 110.6555722036045,
+      "work_end_index": 10,
       "waypoints": [
         [
           -1.5,
@@ -115,6 +117,11 @@
           -7.833,
           -5.638,
           2.0
+        ],
+        [
+          -1.5,
+          0.0,
+          2.0
         ]
       ]
     },
@@ -126,6 +133,7 @@
       ],
       "start_delay_s": 0.0,
       "planned_time_s": 99.42923071538358,
+      "work_end_index": 10,
       "waypoints": [
         [
           -0.5,
@@ -181,6 +189,31 @@
           7.833,
           0.0,
           2.0
+        ],
+        [
+          1.864,
+          0.878,
+          2.0
+        ],
+        [
+          1.315,
+          0.932,
+          2.0
+        ],
+        [
+          0.315,
+          0.932,
+          2.0
+        ],
+        [
+          -0.172,
+          0.672,
+          2.0
+        ],
+        [
+          -0.5,
+          0.0,
+          2.0
         ]
       ]
     },
@@ -192,6 +225,7 @@
       ],
       "start_delay_s": 0.0,
       "planned_time_s": 96.19559329696196,
+      "work_end_index": 10,
       "waypoints": [
         [
           0.5,
@@ -247,6 +281,41 @@
           23.5,
           8.457,
           2.0
+        ],
+        [
+          23.453,
+          8.441,
+          2.0
+        ],
+        [
+          23.5,
+          8.457,
+          2.0
+        ],
+        [
+          23.453,
+          8.441,
+          2.0
+        ],
+        [
+          23.5,
+          8.457,
+          2.0
+        ],
+        [
+          1.315,
+          0.932,
+          2.0
+        ],
+        [
+          0.828,
+          0.672,
+          2.0
+        ],
+        [
+          0.5,
+          0.0,
+          2.0
         ]
       ]
     },
@@ -258,6 +327,7 @@
       ],
       "start_delay_s": 0.0,
       "planned_time_s": 113.97166666666666,
+      "work_end_index": 12,
       "waypoints": [
         [
           1.5,
@@ -322,6 +392,11 @@
         [
           7.833,
           5.638,
+          2.0
+        ],
+        [
+          1.5,
+          0.0,
           2.0
         ]
       ]
@@ -584,18 +659,24 @@
   "metrics": {
     "method": "swarm_planner",
     "n_drones": 4,
-    "n_waypoints": 46,
-    "total_distance_m": 394.3186598801275,
-    "max_distance_m": 105.97166666666666,
+    "n_waypoints": 60,
+    "total_distance_m": 445.0890881446471,
+    "max_distance_m": 115.329255968722,
     "makespan_s": 116.97166666666666,
     "coverage_at_100s_pct": 94.173,
     "time_to_90pct_s": 95.10000000000001,
     "time_to_95pct_s": 102.0,
-    "redundant_pct": 14.74802817749413,
+    "redundant_pct": 19.79155172586745,
     "min_separation_m": 1.0
   },
   "meta": {
     "unresolved_conflicts": 0,
+    "work_end_index": [
+      10,
+      10,
+      10,
+      12
+    ],
     "bo_best_score": 91.83356666666667,
     "heading_mode": "edges"
   }

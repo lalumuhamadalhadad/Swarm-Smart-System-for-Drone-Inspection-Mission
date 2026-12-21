@@ -49,6 +49,7 @@
     "completeness_target": 99.0,
     "completeness_weight": 1.0,
     "resolution": 0.1,
+    "return_home": true,
     "layout": 0
   },
   "drones": [
@@ -60,6 +61,7 @@
       ],
       "start_delay_s": 0.0,
       "planned_time_s": 103.23465435534895,
+      "work_end_index": 12,
       "waypoints": [
         [
           -23.0,
@@ -124,6 +126,11 @@
         [
           -23.5,
           -5.638,
+          2.0
+        ],
+        [
+          -23.0,
+          -8.0,
           2.0
         ]
       ]
@@ -136,6 +143,7 @@
       ],
       "start_delay_s": 0.0,
       "planned_time_s": 97.02937908221189,
+      "work_end_index": 10,
       "waypoints": [
         [
           23.0,
@@ -191,6 +199,11 @@
           7.833,
           0.0,
           2.0
+        ],
+        [
+          23.0,
+          -8.0,
+          2.0
         ]
       ]
     },
@@ -202,6 +215,7 @@
       ],
       "start_delay_s": 0.0,
       "planned_time_s": 103.23465435534894,
+      "work_end_index": 12,
       "waypoints": [
         [
           23.0,
@@ -267,6 +281,11 @@
           23.5,
           5.638,
           2.0
+        ],
+        [
+          23.0,
+          8.0,
+          2.0
         ]
       ]
     },
@@ -278,6 +297,7 @@
       ],
       "start_delay_s": 0.0,
       "planned_time_s": 81.36271241554523,
+      "work_end_index": 8,
       "waypoints": [
         [
           -23.0,
@@ -322,6 +342,11 @@
         [
           7.833,
           0.0,
+          2.0
+        ],
+        [
+          -23.0,
+          8.0,
           2.0
         ]
       ]
@@ -584,18 +609,24 @@
   "metrics": {
     "method": "swarm_planner",
     "n_drones": 4,
-    "n_waypoints": 46,
-    "total_distance_m": 363.29353754753845,
-    "max_distance_m": 97.49688803271617,
+    "n_waypoints": 50,
+    "total_distance_m": 417.1230750260956,
+    "max_distance_m": 109.13045227118582,
     "makespan_s": 106.23465435534895,
     "coverage_at_100s_pct": 97.069,
-    "time_to_90pct_s": 89.7,
-    "time_to_95pct_s": 96.4,
-    "redundant_pct": 10.811625360404257,
-    "min_separation_m": 2.8205543829386173
+    "time_to_90pct_s": 88.5,
+    "time_to_95pct_s": 96.0,
+    "redundant_pct": 22.647451133776613,
+    "min_separation_m": 1.9793352531412187
   },
   "meta": {
     "unresolved_conflicts": 0,
+    "work_end_index": [
+      12,
+      10,
+      12,
+      8
+    ],
     "bo_best_score": 94.94430691289303,
     "heading_mode": "edges"
   }

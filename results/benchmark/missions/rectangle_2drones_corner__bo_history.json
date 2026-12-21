@@ -213,9 +213,9 @@
    "cell_headings": null,
    "coverage": 54.773,
    "makespan": 209.87298768868226,
-   "final_coverage": 99.58,
+   "final_coverage": 99.726,
    "n_lanes": 7,
-   "distance": 354.60426877376915
+   "distance": 411.94633499811835
   },
   {
    "heading_deg": 90.0,
@@ -224,9 +224,9 @@
    "cell_headings": null,
    "coverage": 50.22,
    "makespan": 198.4931347475058,
-   "final_coverage": 99.30799999999999,
+   "final_coverage": 99.41,
    "n_lanes": 18,
-   "distance": 351.5107368497461
+   "distance": 405.90488208046577
   },
   {
    "heading_deg": 90.0,
@@ -237,7 +237,7 @@
    "makespan": 206.84225905200606,
    "final_coverage": 99.995,
    "n_lanes": 51,
-   "distance": 363.15287952662175
+   "distance": 417.8839141989307
   },
   {
    "heading_deg": 0.0,
@@ -248,7 +248,7 @@
    "makespan": 213.2172490520062,
    "final_coverage": 99.998,
    "n_lanes": 7,
-   "distance": 360.0006656273463
+   "distance": 417.71535858061935
   },
   {
    "heading_deg": 0.0,
@@ -259,7 +259,7 @@
    "makespan": 262.6442006308388,
    "final_coverage": 100.0,
    "n_lanes": 9,
-   "distance": 454.94447007836766
+   "distance": 518.937183880798
   },
   {
    "heading_deg": 0.0,
@@ -268,9 +268,9 @@
    "cell_headings": null,
    "coverage": 54.773,
    "makespan": 209.87298768868226,
-   "final_coverage": 99.58,
+   "final_coverage": 99.726,
    "n_lanes": 7,
-   "distance": 354.60426877376915
+   "distance": 411.94633499811835
   },
   {
    "heading_deg": 0.0,
@@ -279,9 +279,9 @@
    "cell_headings": null,
    "coverage": 54.773,
    "makespan": 209.87298768868226,
-   "final_coverage": 99.58,
+   "final_coverage": 99.726,
    "n_lanes": 7,
-   "distance": 354.60426877376915
+   "distance": 411.94633499811835
   },
   {
    "heading_deg": 0.0,
@@ -290,9 +290,9 @@
    "cell_headings": null,
    "coverage": 54.773,
    "makespan": 209.87298768868226,
-   "final_coverage": 99.58,
+   "final_coverage": 99.726,
    "n_lanes": 7,
-   "distance": 354.60426877376915
+   "distance": 411.94633499811835
   },
   {
    "heading_deg": 0.0,
@@ -301,9 +301,9 @@
    "cell_headings": null,
    "coverage": 52.032000000000004,
    "makespan": 208.01048571900827,
-   "final_coverage": 99.666,
+   "final_coverage": 99.779,
    "n_lanes": 21,
-   "distance": 378.44699022352665
+   "distance": 412.05932198975347
   },
   {
    "heading_deg": 0.0,
@@ -312,9 +312,9 @@
    "cell_headings": null,
    "coverage": 54.773,
    "makespan": 209.87298768868226,
-   "final_coverage": 99.58,
+   "final_coverage": 99.726,
    "n_lanes": 7,
-   "distance": 354.60426877376915
+   "distance": 411.94633499811835
   },
   {
    "heading_deg": 0.0,
@@ -325,7 +325,7 @@
    "makespan": 213.2172490520062,
    "final_coverage": 99.998,
    "n_lanes": 7,
-   "distance": 360.0006656273463
+   "distance": 417.71535858061935
   },
   {
    "heading_deg": 0.0,
@@ -334,9 +334,9 @@
    "cell_headings": null,
    "coverage": 54.773,
    "makespan": 209.87298768868226,
-   "final_coverage": 99.58,
+   "final_coverage": 99.726,
    "n_lanes": 7,
-   "distance": 354.60426877376915
+   "distance": 411.94633499811835
   },
   {
    "heading_deg": 0.0,
@@ -345,9 +345,9 @@
    "cell_headings": null,
    "coverage": 54.773,
    "makespan": 209.87298768868226,
-   "final_coverage": 99.58,
+   "final_coverage": 99.726,
    "n_lanes": 7,
-   "distance": 354.60426877376915
+   "distance": 411.94633499811835
   },
   {
    "heading_deg": 0.0,
@@ -356,9 +356,9 @@
    "cell_headings": null,
    "coverage": 54.773,
    "makespan": 209.87298768868226,
-   "final_coverage": 99.58,
+   "final_coverage": 99.726,
    "n_lanes": 7,
-   "distance": 354.60426877376915
+   "distance": 411.94633499811835
   },
   {
    "heading_deg": 0.0,
@@ -367,9 +367,9 @@
    "cell_headings": null,
    "coverage": 54.773,
    "makespan": 209.87298768868226,
-   "final_coverage": 99.58,
+   "final_coverage": 99.726,
    "n_lanes": 7,
-   "distance": 354.60426877376915
+   "distance": 411.94633499811835
   },
   {
    "heading_deg": 0.0,
@@ -380,7 +380,7 @@
    "makespan": 204.0274283373947,
    "final_coverage": 99.996,
    "n_lanes": 14,
-   "distance": 368.44642628760084
+   "distance": 417.1496089351445
   },
   {
    "heading_deg": 0.0,
@@ -391,7 +391,7 @@
    "makespan": 201.45296084295012,
    "final_coverage": 99.792,
    "n_lanes": 14,
-   "distance": 363.05781493547687
+   "distance": 411.7609975830205
   },
   {
    "heading_deg": 0.0,
@@ -400,9 +400,9 @@
    "cell_headings": null,
    "coverage": 52.032000000000004,
    "makespan": 208.01048571900827,
-   "final_coverage": 99.666,
+   "final_coverage": 99.779,
    "n_lanes": 21,
-   "distance": 378.44699022352665
+   "distance": 412.05932198975347
   },
   {
    "heading_deg": 0.0,
@@ -413,7 +413,7 @@
    "makespan": 204.0274283373947,
    "final_coverage": 99.996,
    "n_lanes": 14,
-   "distance": 368.44642628760084
+   "distance": 417.1496089351445
   },
   {
    "heading_deg": 0.0,
@@ -424,7 +424,7 @@
    "makespan": 247.03391705200613,
    "final_coverage": 99.996,
    "n_lanes": 27,
-   "distance": 461.8058298255783
+   "distance": 511.9065437287779
   },
   {
    "heading_deg": 0.0,
@@ -433,9 +433,9 @@
    "cell_headings": null,
    "coverage": 49.664,
    "makespan": 258.87298768868226,
-   "final_coverage": 99.798,
+   "final_coverage": 99.882,
    "n_lanes": 9,
-   "distance": 448.6050724727744
+   "distance": 512.2533198155561
   },
   {
    "heading_deg": 0.0,
@@ -446,7 +446,7 @@
    "makespan": 201.45296084295012,
    "final_coverage": 99.792,
    "n_lanes": 14,
-   "distance": 363.05781493547687
+   "distance": 411.7609975830205
   },
   {
    "heading_deg": 0.0,
@@ -457,7 +457,7 @@
    "makespan": 204.0274283373947,
    "final_coverage": 99.996,
    "n_lanes": 14,
-   "distance": 368.44642628760084
+   "distance": 417.1496089351445
   },
   {
    "heading_deg": 0.0,
@@ -468,7 +468,7 @@
    "makespan": 201.45296084295012,
    "final_coverage": 99.792,
    "n_lanes": 14,
-   "distance": 363.05781493547687
+   "distance": 411.7609975830205
   },
   {
    "heading_deg": 90.0,
@@ -477,9 +477,9 @@
    "cell_headings": null,
    "coverage": 43.408,
    "makespan": 251.23404380706336,
-   "final_coverage": 99.708,
+   "final_coverage": 99.77000000000001,
    "n_lanes": 66,
-   "distance": 444.8767590820296
+   "distance": 512.5844582405939
   }
  ]
 }

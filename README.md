@@ -14,9 +14,9 @@ baseline in every benchmark.
 | Path | What it is |
 |---|---|
 | `swarm_planner/` | Optimizer. Offline: Bayesian optimisation of a coverage plan (lanes, min-max allocation, routing, deconfliction). Online: `execution.py` re-plans the remaining work when a drone is lost, lags or goes idle. |
-| `swarm_sim/` | PyBullet simulation of a mission file (Crazyflie CF2X, DSL PID trajectory tracking, walls from the building), with the same re-planning layer and fault injection. About 10 s per run headless. |
+| `swarm_sim/` | PyBullet simulation of a mission file (Crazyflie CF2X, DSL PID trajectory tracking, walls from the building), with the same re-planning layer and fault injection. Condition presets add drag, ground effect, downwash, wind gusts, sensor noise, a battery model with return-to-launch and a ray-cast camera. 10–20 s per run headless. |
 | `dashboard/app.py` | Streamlit dashboard: optimise, inspect the Bayesian optimisation, replay coverage, test faults, fly in PyBullet, compare with the thesis optimizer, size the swarm, export. |
-| `benchmarks/` | `run_benchmark.py` (planning, all methods) and `run_sim.py` (PyBullet, nominal and fault scenarios). |
+| `benchmarks/` | `run_benchmark.py` (planning, all methods) and `run_sim.py` (PyBullet Monte Carlo over seeds: ideal, indoor and windy conditions, loss, slow-drone and low-battery faults). |
 | `legacy/` | Thesis code: `Optimizer Integrated.py`, `MainSim.py`. |
 | `third_party/gym-pybullet-drones/` | The modified gym-pybullet-drones used by the thesis. |
 | `docs/ENHANCEMENTS.md` | What changed, why, and the results. |
@@ -33,6 +33,7 @@ pytest tests
 python -m swarm_planner plan --building rectangle --drones 4 --optimize --out missions/rect4.json
 python -m swarm_sim missions/rect4.json --gui                 # 3-D window
 python -m swarm_sim missions/rect4.json --fail 0@30           # drone 0 lost at 30 s, the swarm re-plans
+python -m swarm_sim missions/rect4.json --conditions windy --seed 3 --battery 0@0.35   # wind, noise, low battery
 python -m swarm_planner check missions/rect4.json --slow 1@20x0.5   # fast what-if without PyBullet
 
 streamlit run dashboard/app.py                                 # dashboard
