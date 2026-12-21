@@ -1,8 +1,7 @@
-"""Raster coverage evaluator consistent with MainSim's NadirCoverageTracker:
-axis-aligned ground footprint (ground_w x ground_h) stamped continuously along
-the flown trajectory, coverage % measured over cells *inside* the building
-outline (MainSim measures over the bounding box, which caps non-rectangular
-buildings below 100 %)."""
+"""Raster coverage evaluator. The camera footprint is stamped continuously
+along the flown trajectory (rotated with the direction of travel in ``"yaw"``
+mode, world-axis-aligned in ``"axis"`` mode like the thesis simulator), and
+coverage % is measured over cells *inside* the building outline."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -63,38 +62,29 @@ class CoverageEvaluator:
         n = len(paths)
         delays = list(delays) if delays is not None else [0.0] * n
         tq = np.arange(0.0, horizon + 1e-9, dt)
-        first = np.full((n, self.ny, self.nx), np.inf, dtype=np.float32)
-        tracks, flying = [], []
+        tracks = []
         for k, pts in enumerate(paths):
             if len(pts) == 0:
                 tracks.append(None)
-                flying.append(None)
                 continue
             times, knots = kin.timeline(pts, delays[k])
             pos = sample_positions(times, knots, tq)
-            tracks.append(pos)
             airborne = tq >= delays[k] + kin.takeoff_time
-            # for separation: only while executing the plan and after leaving the take-off spot
-            departed = np.maximum.accumulate(np.linalg.norm(pos - knots[0], axis=1)) >= 0.5
-            flying.append(airborne & departed & (tq <= times[-1]))
-            gx = np.floor((pos[:, 0] - self.x0) / self.res).astype(int)
-            gy = np.floor((pos[:, 1] - self.y0) / self.res).astype(int)
-            fk = first[k]
-            if self.camera.footprint_mode == "yaw":
-                self._stamp_yaw(fk, pos, gx, gy, tq, airborne)
+            # for separation: from the end of the climb to the end of the plan
+            tracks.append((pos, airborne, airborne & (tq <= times[-1])))
+        return self.evaluate_tracks(tq, tracks)
+
+    def evaluate_tracks(self, tq: np.ndarray, tracks) -> CoverageResult:
+        """Score sampled trajectories. ``tracks[k]`` is ``(pos (T,2), imaging (T,), flying (T,))``
+        or None: ``imaging`` marks samples where drone k photographs the floor,
+        ``flying`` where it counts for the separation metric."""
+        n = len(tracks)
+        first = np.full((n, self.ny, self.nx), np.inf, dtype=np.float32)
+        for k, tr in enumerate(tracks):
+            if tr is None:
                 continue
-            last = None
-            for i in np.nonzero(airborne)[0]:
-                cell = (gx[i], gy[i])
-                if cell == last:
-                    continue
-                last = cell
-                x_lo, x_hi = max(0, gx[i] - self.hw), min(self.nx, gx[i] + self.hw + 1)
-                y_lo, y_hi = max(0, gy[i] - self.hh), min(self.ny, gy[i] + self.hh + 1)
-                if x_lo >= x_hi or y_lo >= y_hi:
-                    continue
-                sl = fk[y_lo:y_hi, x_lo:x_hi]
-                np.minimum(sl, tq[i], out=sl)
+            pos, imaging, _ = tr
+            self.stamp_track(first[k], pos, tq, imaging)
         global_first = first.min(axis=0)
         fm = global_first[self.mask]
         finite = np.sort(fm[np.isfinite(fm)])
@@ -105,7 +95,7 @@ class CoverageEvaluator:
         covered = seen_count > 0
         redundant = float((seen_count >= 2).sum() / max(covered.sum(), 1) * 100.0)
         min_sep = float("inf")
-        valid = [(tr, fl) for tr, fl in zip(tracks, flying) if tr is not None]
+        valid = [(tr[0], tr[2]) for tr in tracks if tr is not None]
         for a in range(len(valid)):
             for b in range(a + 1, len(valid)):
                 both = valid[a][1] & valid[b][1]
@@ -114,47 +104,96 @@ class CoverageEvaluator:
                     min_sep = min(min_sep, float(d.min()))
         return CoverageResult(tq, curve, fm, per_drone, redundant, min_sep)
 
-    def _stamp_yaw(self, fk, pos, gx, gy, tq, airborne):
-        """Footprint rotated with the direction of travel (long side across track)."""
-        vel = np.gradient(pos, axis=0)
+    @staticmethod
+    def headings_of(pos: np.ndarray) -> np.ndarray:
+        """Direction of travel (rad) per sample; holds the last heading while hovering."""
+        vel = np.gradient(pos, axis=0) if len(pos) > 1 else np.zeros_like(pos)
         speed = np.hypot(vel[:, 0], vel[:, 1])
         heading = np.zeros(len(pos))
-        h = None
         moving = np.nonzero(speed > 1e-6)[0]
-        if len(moving):
-            h = math.atan2(vel[moving[0], 1], vel[moving[0], 0])
-        else:
-            h = 0.0
+        h = math.atan2(vel[moving[0], 1], vel[moving[0], 0]) if len(moving) else 0.0
         for i in range(len(pos)):
             if speed[i] > 1e-6:
                 h = math.atan2(vel[i, 1], vel[i, 0])
             heading[i] = h
-        half_along, half_across = self.camera.ground_h / 2, self.camera.ground_w / 2
-        r = self.rr
+        return heading
+
+    def stamp_track(self, fk: np.ndarray, pos: np.ndarray, tq: np.ndarray, imaging: np.ndarray) -> None:
+        heading = self.headings_of(pos)
         last = None
-        for i in np.nonzero(airborne)[0]:
-            key = (gx[i], gy[i], round(heading[i], 2))
+        for i in np.nonzero(imaging)[0]:
+            gx = int(math.floor((pos[i, 0] - self.x0) / self.res))
+            gy = int(math.floor((pos[i, 1] - self.y0) / self.res))
+            key = (gx, gy, round(heading[i], 2) if self.camera.footprint_mode == "yaw" else 0)
             if key == last:
                 continue
             last = key
-            c, s_ = math.cos(heading[i]), math.sin(heading[i])
-            # cell-centre offsets relative to the exact drone position
-            cx = self.x0 + (gx[i] + 0.5) * self.res - pos[i, 0]
-            cy = self.y0 + (gy[i] + 0.5) * self.res - pos[i, 1]
-            dx, dy = self.off_x + cx, self.off_y + cy
-            inside = (np.abs(dx * c + dy * s_) <= half_along) & (np.abs(-dx * s_ + dy * c) <= half_across)
-            x_lo, y_lo = gx[i] - r, gy[i] - r
-            xs0, ys0 = max(0, -x_lo), max(0, -y_lo)
-            xs1 = min(2 * r + 1, self.nx - x_lo)
-            ys1 = min(2 * r + 1, self.ny - y_lo)
-            if xs0 >= xs1 or ys0 >= ys1:
-                continue
-            sub = fk[y_lo + ys0:y_lo + ys1, x_lo + xs0:x_lo + xs1]
-            m = inside[ys0:ys1, xs0:xs1]
-            sub[m] = np.minimum(sub[m], tq[i])
+            self.stamp(fk, pos[i, 0], pos[i, 1], heading[i], tq[i], gx, gy)
+
+    def stamp(self, fk: np.ndarray, x: float, y: float, heading: float, t: float,
+              gx: Optional[int] = None, gy: Optional[int] = None) -> None:
+        """Mark the footprint of a drone at (x, y) as first seen at ``t`` (min with what is there)."""
+        if gx is None:
+            gx = int(math.floor((x - self.x0) / self.res))
+            gy = int(math.floor((y - self.y0) / self.res))
+        if self.camera.footprint_mode != "yaw":
+            x_lo, x_hi = max(0, gx - self.hw), min(self.nx, gx + self.hw + 1)
+            y_lo, y_hi = max(0, gy - self.hh), min(self.ny, gy + self.hh + 1)
+            if x_lo < x_hi and y_lo < y_hi:
+                sl = fk[y_lo:y_hi, x_lo:x_hi]
+                np.minimum(sl, t, out=sl)
+            return
+        # footprint rotated with the direction of travel (long side across track)
+        half_along, half_across = self.camera.ground_h / 2, self.camera.ground_w / 2
+        r = self.rr
+        c, s_ = math.cos(heading), math.sin(heading)
+        cx = self.x0 + (gx + 0.5) * self.res - x
+        cy = self.y0 + (gy + 0.5) * self.res - y
+        dx, dy = self.off_x + cx, self.off_y + cy
+        inside = (np.abs(dx * c + dy * s_) <= half_along) & (np.abs(-dx * s_ + dy * c) <= half_across)
+        x_lo, y_lo = gx - r, gy - r
+        xs0, ys0 = max(0, -x_lo), max(0, -y_lo)
+        xs1 = min(2 * r + 1, self.nx - x_lo)
+        ys1 = min(2 * r + 1, self.ny - y_lo)
+        if xs0 >= xs1 or ys0 >= ys1:
+            return
+        sub = fk[y_lo + ys0:y_lo + ys1, x_lo + xs0:x_lo + xs1]
+        m = inside[ys0:ys1, xs0:xs1]
+        sub[m] = np.minimum(sub[m], t)
+
+    def new_grid(self) -> "CoverageGrid":
+        return CoverageGrid(self)
 
     def coverage_map(self, result: CoverageResult, t: float) -> np.ndarray:
         """2-D array: 1 = covered by time t, 0 = not covered, nan = outside building."""
         img = np.full((self.ny, self.nx), np.nan)
         img[self.mask] = (result.first_seen <= t).astype(float)
+        return img
+
+
+class CoverageGrid:
+    """Online coverage raster, updated sample by sample (used while a mission is
+    being executed, by the kinematic executor and the PyBullet runner alike)."""
+
+    def __init__(self, evaluator: CoverageEvaluator):
+        self.ev = evaluator
+        self.first = np.full((evaluator.ny, evaluator.nx), np.inf, dtype=np.float32)
+
+    def stamp(self, x: float, y: float, heading: float, t: float) -> None:
+        self.ev.stamp(self.first, x, y, heading, t)
+
+    def percent(self) -> float:
+        return float(np.isfinite(self.first[self.ev.mask]).sum() / max(self.ev.n_cells, 1) * 100.0)
+
+    def covered_xy(self, x: float, y: float) -> bool:
+        """True if the cell at (x, y) has been imaged; points outside the raster count as covered."""
+        gx = int(math.floor((x - self.ev.x0) / self.ev.res))
+        gy = int(math.floor((y - self.ev.y0) / self.ev.res))
+        if not (0 <= gx < self.ev.nx and 0 <= gy < self.ev.ny) or not self.ev.mask[gy, gx]:
+            return True
+        return bool(np.isfinite(self.first[gy, gx]))
+
+    def image(self) -> np.ndarray:
+        img = np.full(self.first.shape, np.nan)
+        img[self.ev.mask] = np.isfinite(self.first[self.ev.mask]).astype(float)
         return img

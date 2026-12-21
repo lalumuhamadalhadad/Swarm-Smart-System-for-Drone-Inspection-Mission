@@ -27,6 +27,7 @@ def mission_to_dict(m) -> Dict:
              "waypoints": [[round(x, 3), round(y, 3), alt] for x, y in wps]}
             for k, wps in enumerate(m.waypoints)
         ],
+        "lanes": [[list(l.a), list(l.b), l.row, l.col] for l in m.lanes],
         "metrics": {k: (v if not isinstance(v, float) or v == v and abs(v) != float("inf") else None)
                     for k, v in m.metrics().items()},
         "meta": m.meta,
@@ -43,21 +44,9 @@ def save_mission(m, path) -> Path:
 def load_mission(path) -> Dict:
     d = json.loads(Path(path).read_text())
     d["building_obj"] = Building.from_dict(d["building"])
+    from .decomposition import Lane
+    d["lane_objs"] = [Lane(tuple(a), tuple(b), int(r), int(c)) for a, b, r, c in d.get("lanes", [])]
     return d
-
-
-def legacy_waypoint_text(m) -> str:
-    """Text in the format MainSim.get_waypoint_configuration expects (for the
-    old copy-paste workflow)."""
-    lines = [f"# {m.method}: {len(m.waypoints)} drones, {m.building.name}", "WAYPOINTS = ["]
-    for k, wps in enumerate(m.waypoints):
-        lines.append(f"    # Drone {k} - {len(wps)} waypoints, start delay {m.delays[k]:.1f}s")
-        lines.append("    np.array([")
-        for x, y in wps:
-            lines.append(f"        [{x:8.3f}, {y:8.3f}, ALTITUDE],")
-        lines.append("    ]),")
-    lines.append("]")
-    return "\n".join(lines)
 
 
 def paths_to_mission_dict(building, waypoints, method: str, altitude: float = 2.0, speed: float = 1.0,

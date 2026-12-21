@@ -73,3 +73,52 @@ def test_mission_roundtrip(tmp_path):
     assert len(d["drones"]) == 2
     assert d["building_obj"].area == pytest.approx(b.area)
     assert d["drones"][0]["waypoints"][0][:2] == pytest.approx(list(m.starts[0]), abs=1e-3)
+
+
+# ---------------------------------------------------------------- round 2: layouts and re-planning
+from swarm_planner import u_shape  # noqa: E402
+from swarm_planner.decomposition import region_layouts  # noqa: E402
+from swarm_planner.execution import Disturbance, ReplanPolicy, execute_mission  # noqa: E402
+
+
+def test_layouts_only_for_non_convex_floors():
+    assert len(region_layouts(rectangle())) == 1
+    assert len(region_layouts(octagon(16.75))) == 1
+    lays = region_layouts(l_shape())
+    assert len(lays) == 3
+    for cells in lays:
+        assert sum(c.area for c in cells) == pytest.approx(l_shape().area, rel=1e-6)
+
+
+def test_layout_plan_covers_u_shape():
+    b = u_shape()
+    st = start_positions(b, 2, "corner")
+    m = plan_mission(b, st, config=PlannerConfig(layout=1), eval_horizon=600)
+    assert m.meta["cell_headings_deg"]
+    assert m.coverage.curve[-1] > 97.0
+
+
+def test_replanning_recovers_lost_drone():
+    b = rectangle()
+    m = plan_mission(b, start_positions(b, 4, "corner"))
+    dist = [Disturbance("fail", 0, 30.0)]
+    static = execute_mission(m, dist, ReplanPolicy(enabled=False))
+    replan = execute_mission(m, dist)
+    assert static.coverage.curve[-1] < 90.0
+    assert replan.coverage.curve[-1] > 98.0
+    assert replan.executor.n_replans >= 1
+    assert replan.coverage.min_separation >= 1.0
+
+
+def test_replanning_never_hurts_nominal_plan():
+    b = octagon(16.75)
+    m = plan_mission(b, start_positions(b, 2, "corner"))
+    a = execute_mission(m, [], ReplanPolicy(enabled=False))
+    r = execute_mission(m, [])
+    assert r.coverage.coverage_at(100) >= a.coverage.coverage_at(100) - 0.5
+    assert r.coverage.curve[-1] >= a.coverage.curve[-1] - 0.5
+
+
+def test_disturbance_parse():
+    d = Disturbance.parse("slow:1@20x0.4")
+    assert (d.kind, d.drone, d.time, d.factor) == ("slow", 1, 20.0, 0.4)

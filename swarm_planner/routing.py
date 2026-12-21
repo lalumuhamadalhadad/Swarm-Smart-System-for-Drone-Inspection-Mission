@@ -42,9 +42,13 @@ def _angle(u, v) -> float:
 class RouteCost:
     """Memoised time costs between lane ends."""
 
-    def __init__(self, lanes: Sequence[Lane], starts: Sequence[XY], kin: KinematicModel, transit: TransitPlanner):
+    def __init__(self, lanes: Sequence[Lane], starts: Sequence[XY], kin: KinematicModel, transit: TransitPlanner,
+                 time_scale: Optional[Sequence[float]] = None):
         self.lanes = lanes
         self.starts = [tuple(s) for s in starts]
+        # per-drone multiplier on flight time (> 1 for a drone that is slower than
+        # nominal, e.g. degraded motor or headwind, estimated during execution)
+        self.scale = list(time_scale) if time_scale is not None else [1.0] * len(self.starts)
         self.kin = kin
         self.tp = transit
         self._pair: Dict[Tuple[int, int, int, int], float] = {}
@@ -109,7 +113,7 @@ class RouteCost:
             c = nc
             back.append(bk)
         d = 0 if c[0] <= c[1] else 1
-        best = c[d]
+        best = c[d] * self.scale[k]
         dirs = [d]
         for bk in reversed(back):
             d = bk[d]
@@ -137,6 +141,9 @@ def _block_costs(rc: RouteCost, seq: List[int], k: int) -> List[List[float]]:
             a, b = seq[j - 1], seq[j]
             c = [min(c[0] + rc.pair(a, 0, b, dj), c[1] + rc.pair(a, 1, b, dj)) for dj in (0, 1)]
             Ck[i][j + 1] = min(c)
+    sc = rc.scale[k]
+    if sc != 1.0:
+        Ck = [[v * sc for v in row] for row in Ck]
     return Ck
 
 
@@ -283,8 +290,9 @@ def local_search(sol: Solution, max_rounds: int = 200, rng: Optional[random.Rand
 
 
 def allocate(lanes: Sequence[Lane], starts: Sequence[XY], kin: KinematicModel, transit: TransitPlanner,
-             improve: bool = True, exhaustive_orders_upto: int = 5) -> Tuple[Solution, RouteCost]:
-    rc = RouteCost(lanes, starts, kin, transit)
+             improve: bool = True, exhaustive_orders_upto: int = 5,
+             time_scale: Optional[Sequence[float]] = None) -> Tuple[Solution, RouteCost]:
+    rc = RouteCost(lanes, starts, kin, transit, time_scale)
     K = len(starts)
     # boustrophedon order: rows in sequence, pieces within a row snaking left/right
     seq_fwd = sorted(range(len(lanes)), key=lambda i: (lanes[i].row, lanes[i].col if lanes[i].row % 2 == 0 else -lanes[i].col))

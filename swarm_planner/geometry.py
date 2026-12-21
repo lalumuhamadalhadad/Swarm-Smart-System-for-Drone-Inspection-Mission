@@ -104,6 +104,13 @@ def l_shape(width: float = 40.0, height: float = 30.0, notch_w: float = 20.0, no
     return Building(f"lshape_{width:g}x{height:g}", Polygon(pts))
 
 
+def u_shape(width: float = 50.0, height: float = 30.0, gap_w: float = 20.0, gap_h: float = 15.0) -> Building:
+    """U-shaped floor (courtyard open at the top)."""
+    w2, h2, g2 = width / 2, height / 2, gap_w / 2
+    pts = [(-w2, -h2), (w2, -h2), (w2, h2), (g2, h2), (g2, h2 - gap_h), (-g2, h2 - gap_h), (-g2, h2), (-w2, h2)]
+    return Building(f"ushape_{width:g}x{height:g}", Polygon(pts))
+
+
 def building_from_name(name: str) -> Building:
     name = name.lower()
     if name.startswith("rect"):
@@ -112,4 +119,6 @@ def building_from_name(name: str) -> Building:
         return octagon()
     if name.startswith("l"):
         return l_shape()
+    if name.startswith("u"):
+        return u_shape()
     raise ValueError(f"unknown building '{name}'")

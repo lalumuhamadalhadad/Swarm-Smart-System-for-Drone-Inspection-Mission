@@ -199,17 +199,17 @@ class BayesianOptimizer:
                 callback(self)
         return self.hist
 
-    def surface(self, res: int = 60):
-        """GP mean/std on a 2-D grid of the first two dims (for the dashboard)."""
+    def surface(self, res: int = 60, i: int = 0, j: int = 1):
+        """GP mean/std/EI on a 2-D grid over dims ``i`` and ``j``, the other dims
+        held at the best point (for the dashboard)."""
         if len(self.hist.y) <= self.n_init or len(self.dims) < 2:
             return None
         g = np.linspace(0, 1, res)
         A, B = np.meshgrid(g, g)
         U = np.full((res * res, len(self.dims)), 0.5)
-        bu = self._U[self.hist.best_index]
-        U[:] = bu
-        U[:, 0], U[:, 1] = A.ravel(), B.ravel()
+        U[:] = self._U[self.hist.best_index]
+        U[:, i], U[:, j] = A.ravel(), B.ravel()
         mu, sd = self.gp.predict(U)
-        xs = [self.dims[0].low + g * (self.dims[0].high - self.dims[0].low),
-              self.dims[1].low + g * (self.dims[1].high - self.dims[1].low)]
+        xs = [self.dims[i].low + g * (self.dims[i].high - self.dims[i].low),
+              self.dims[j].low + g * (self.dims[j].high - self.dims[j].low)]
         return xs[0], xs[1], mu.reshape(res, res), sd.reshape(res, res), self.ei(U).reshape(res, res)

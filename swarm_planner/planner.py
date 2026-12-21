@@ -18,7 +18,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 from .bayesopt import BayesianOptimizer, Dim
 from .camera import Camera
 from .coverage import CoverageEvaluator, CoverageResult
-from .decomposition import Lane, make_lanes
+from .decomposition import Lane, best_cell_heading, make_lanes, make_layout_lanes, region_layouts
 from .deconfliction import resolve
 from .geometry import Building
 from .kinematics import KinematicModel, path_length
@@ -33,7 +33,7 @@ class PlannerConfig:
     heading_deg: float = 90.0
     overlap: float = 0.05
     lane_splits: int = 1           # cut lanes into pieces for finer workload balance
-    wall_margin: float = 1.5       # m; MainSim's potential field flips drones turning < ~1.2 m from walls
+    wall_margin: float = 1.5       # m, closest approach of the drone centre to a wall (optimised by BO)
     horizon: float = 100.0         # evaluation window (s), thesis uses 100 s
     min_separation: float = 1.0    # m, inter-drone separation for deconfliction
     improve: bool = True           # run local search after the partition DP
@@ -41,6 +41,8 @@ class PlannerConfig:
     completeness_target: float = 99.0  # % final coverage below which a penalty applies
     completeness_weight: float = 1.0
     resolution: float = 0.1        # coverage raster (m)
+    layout: int = 0                # 0: one sweep direction for the whole floor; i > 0: the i-th cell
+                                   # decomposition (non-convex floors), each cell with its own direction
 
 
 @dataclass
@@ -97,7 +99,15 @@ def plan_mission(building: Building, starts: Sequence[XY], camera: Camera = None
     camera = camera or Camera()
     kin = kin or KinematicModel()
     cfg = config or PlannerConfig()
-    lanes = make_lanes(building, camera, cfg.heading_deg, cfg.overlap, cfg.wall_margin, splits=cfg.lane_splits)
+    cell_headings = None
+    layouts = region_layouts(building) if cfg.layout > 0 else None
+    if layouts and cfg.layout < len(layouts):
+        cells = layouts[cfg.layout]
+        cell_headings = [best_cell_heading(c, building.edge_headings(), camera) for c in cells]
+        lanes = make_layout_lanes(building, camera, cells, cell_headings, cfg.overlap, cfg.wall_margin,
+                                  cfg.lane_splits)
+    else:
+        lanes = make_lanes(building, camera, cfg.heading_deg, cfg.overlap, cfg.wall_margin, splits=cfg.lane_splits)
     tp = transit or TransitPlanner(building.flyable(cfg.wall_margin))
     # Candidate allocations: the exact min-max partition and its local-search
     # refinement. Each is deconflicted and the one with the lowest *true*
@@ -118,6 +128,9 @@ def plan_mission(building: Building, starts: Sequence[XY], camera: Camera = None
     _, _, _, sol, waypoints, times, delays, conflicts = candidates[0]
     m = Mission(building, camera, kin, cfg, [tuple(s) for s in starts], waypoints, delays, lanes,
                 sol.routes, times, meta={"unresolved_conflicts": len(conflicts)})
+    if cell_headings is not None:
+        m.meta["cells"] = [[list(c) for c in cell.exterior.coords[:-1]] for cell in layouts[cfg.layout]]
+        m.meta["cell_headings_deg"] = cell_headings
     if evaluate:
         h = eval_horizon if eval_horizon is not None else max(cfg.horizon, m.makespan + 5)
         m.coverage = evaluate_paths(building, camera, kin, waypoints, delays, h, cfg.resolution, evaluator)
@@ -143,7 +156,7 @@ class OptimizationResult:
 
 def optimize_mission(building: Building, starts: Sequence[XY], camera: Camera = None, kin: KinematicModel = None,
                      base: PlannerConfig = None, n_iter: int = 25, n_init: int = 5, seed: int = 0,
-                     overlap_range=(0.0, 0.25), heading_mode: str = "edges",
+                     overlap_range=(0.0, 0.25), heading_mode: str = "edges", margin_range=(0.6, 1.5),
                      callback: Optional[Callable] = None) -> OptimizationResult:
     """Bayesian optimisation of the sweep heading, lane overlap and lane
     splitting (same 25-iteration, 5-initial-point budget as the thesis).
@@ -165,23 +178,46 @@ def optimize_mission(building: Building, starts: Sequence[XY], camera: Camera = 
         to_heading = lambda v: float(v) % 180.0
         from_heading = lambda h: h
     dims = [hdim, Dim("overlap", *overlap_range), Dim("lane_splits", 0.5, 3.49)]
+    if margin_range is not None:
+        # wall margin trades lane length (coverage rate) against the strip left unseen at the walls
+        dims.append(Dim("wall_margin", *margin_range))
+    n_layouts = len(region_layouts(building))
+    if n_layouts > 1:
+        dims.append(Dim("layout", -0.5, n_layouts - 0.5))
+    mid_margin = min(max(base.wall_margin, margin_range[0]), margin_range[1]) if margin_range else None
     # seed the design with the two axis-aligned sweeps, the natural first guesses
     init = [[from_heading(0.0), 0.05, 1.0], [from_heading(90.0), 0.05, 1.0]]
+    if margin_range is not None:
+        init = [x + [mid_margin] for x in init]
+    if n_layouts > 1:
+        init = [x + [0.0] for x in init] + [init[0] + [float(i)] for i in range(1, n_layouts)][:3]
     bo = BayesianOptimizer(dims, seed=seed, n_init=n_init, initial_points=init)
     t0 = time.time()
 
     def cfg_of(x):
+        extra = {"wall_margin": float(x[3])} if margin_range is not None else {}
+        if n_layouts > 1:
+            extra["layout"] = int(min(n_layouts - 1, max(0, round(x[-1]))))
         return PlannerConfig(**{**asdict(base), "heading_deg": to_heading(x[0]), "overlap": float(x[1]),
-                                "lane_splits": max(1, int(round(x[2])))})
+                                "lane_splits": max(1, int(round(x[2]))), **extra})
 
     def f(x):
         cfg = cfg_of(x)
-        m = plan_mission(building, starts, camera, kin, cfg, evaluate=True,
-                         evaluator=ev, transit=TransitPlanner(building.flyable(base.wall_margin)))
+        m = plan_mission(building, starts, camera, kin, cfg, evaluate=True, evaluator=ev,
+                         transit=_transit(cfg.wall_margin))
         s = score_mission(m)
-        return s, {"heading_deg": cfg.heading_deg, "coverage": m.coverage.coverage_at(base.horizon),
+        return s, {"heading_deg": cfg.heading_deg, "wall_margin": cfg.wall_margin, "layout": cfg.layout,
+                   "cell_headings": m.meta.get("cell_headings_deg"), "coverage": m.coverage.coverage_at(base.horizon),
                    "makespan": m.makespan, "final_coverage": float(m.coverage.curve[-1]),
                    "n_lanes": len(m.lanes), "distance": m.metrics()["total_distance_m"]}
+
+    _tp_cache: Dict[float, TransitPlanner] = {}
+
+    def _transit(margin: float) -> TransitPlanner:
+        key = round(margin, 3)
+        if key not in _tp_cache:
+            _tp_cache[key] = TransitPlanner(building.flyable(margin))
+        return _tp_cache[key]
 
     hist = bo.run(f, n_iter, callback)
     best_cfg = cfg_of(hist.X[hist.best_index])
