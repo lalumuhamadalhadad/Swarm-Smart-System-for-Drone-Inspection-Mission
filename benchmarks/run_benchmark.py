@@ -140,7 +140,7 @@ def main():
         m = opt.best
         r, res = summarize("swarm_planner", ev, kin, m.waypoints, m.delays,
                            extra={"opt_time_s": time.time() - t0,
-                                  "params": f"heading {m.config.heading_deg:.1f} deg, overlap {m.config.overlap:.3f}, splits {m.config.lane_splits}",
+                                  "params": f"heading {m.config.heading_deg:.1f} deg, overlap {m.config.overlap:.3f}, splits {m.config.lane_splits}, wall margin {m.config.wall_margin:.2f} m",
                                   "makespan_s": m.makespan})
         rows.append({"case": case, "building": bname, "n_drones": n, "formation": form, **r})
         results["swarm_planner"], paths["swarm_planner"] = res, m.waypoints
