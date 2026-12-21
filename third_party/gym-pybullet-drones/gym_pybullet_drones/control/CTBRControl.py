@@ -1,11 +1,17 @@
 import os
 import numpy as np
 import xml.etree.ElementTree as etxml
-import pkg_resources
+import os as _os
+_ASSETS = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), 'assets')
+import socket 
+import struct
+
+from transforms3d.quaternions import rotate_vector, qconjugate, mat2quat, qmult
+from transforms3d.utils import normalized_vector
 
 from gym_pybullet_drones.utils.enums import DroneModel
 
-class BaseControl(object):
+class CTBRControl(object):
     """Base class for control.
 
     Implements `__init__()`, `reset(), and interface `computeControlFromState()`,
@@ -38,6 +44,7 @@ class BaseControl(object):
         """float: The coefficient converting RPMs into thrust."""
         self.KM = self._getURDFParameter('km')
         """float: The coefficient converting RPMs into torque."""
+        
         self.reset()
 
     ################################################################################
@@ -79,11 +86,11 @@ class BaseControl(object):
             (3,1)-shaped array of floats containing the desired velocity.
         target_rpy_rates : ndarray, optional
             (3,1)-shaped array of floats containing the desired roll, pitch, and yaw rates.
-
         """
+
         return self.computeControl(control_timestep=control_timestep,
                                    cur_pos=state[0:3],
-                                   cur_quat=state[3:7],
+                                   cur_quat=np.array([state[6], state[3], state[4], state[5]]),
                                    cur_vel=state[10:13],
                                    cur_ang_vel=state[13:16],
                                    target_pos=target_pos,
@@ -131,7 +138,35 @@ class BaseControl(object):
             (3,1)-shaped array of floats containing the desired roll, pitch, and yaw rates.
 
         """
-        raise NotImplementedError
+        assert(cur_pos.shape == (3,)), f"cur_pos {cur_pos.shape}"
+        assert(cur_quat.shape == (4,)), f"cur_quat {cur_quat.shape}"
+        assert(cur_vel.shape == (3,)), f"cur_vel {cur_vel.shape}"
+        assert(cur_ang_vel.shape == (3,)), f"cur_ang_vel {cur_ang_vel.shape}"
+        assert(target_pos.shape == (3,)), f"target_pos {target_pos.shape}"
+        assert(target_rpy.shape == (3,)), f"target_rpy {target_rpy.shape}"
+        assert(target_vel.shape == (3,)), f"target_vel {target_vel.shape}"
+        assert(target_rpy_rates.shape == (3,)), f"target_rpy_rates {target_rpy_rates.shape}"
+
+        G = np.array([.0, .0, -9.8])
+        K_P = np.array([3., 3., 8.])
+        K_D = np.array([2.5, 2.5, 5.])
+        K_RATES = np.array([5., 5., 1.])
+        P = target_pos - cur_pos
+        D = target_vel - cur_vel
+        tar_acc = K_P * P + K_D * D - G
+        norm_thrust = np.dot(tar_acc, rotate_vector([.0, .0, 1.], cur_quat))
+        # Calculate target attitude
+        z_body = normalized_vector(tar_acc)
+        x_body = normalized_vector(np.cross(np.array([.0, 1., .0]), z_body))
+        y_body = normalized_vector(np.cross(z_body, x_body))
+        tar_att = mat2quat(np.vstack([x_body, y_body, z_body]).T)
+        # Calculate body rates
+        q_error = qmult(qconjugate(cur_quat), tar_att)
+        body_rates = 2 * K_RATES * q_error[1:]
+        if q_error[0] < 0:
+            body_rates = -body_rates
+
+        return norm_thrust, *body_rates
 
 ################################################################################
 
@@ -199,7 +234,7 @@ class BaseControl(object):
         """
         #### Get the XML tree of the drone model to control ########
         URDF = self.DRONE_MODEL.value + ".urdf"
-        path = pkg_resources.resource_filename('gym_pybullet_drones', 'assets/'+URDF)
+        path = _os.path.join(_ASSETS, URDF)
         URDF_TREE = etxml.parse(path).getroot()
         #### Find and return the desired parameter #################
         if parameter_name == 'm':

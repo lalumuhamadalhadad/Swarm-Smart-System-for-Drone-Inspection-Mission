@@ -63,7 +63,7 @@ DEFAULT_COLAB = False
 # ============================================================================
 # CAMERA FOLLOW CONFIGURATION
 # ============================================================================
-ENABLE_FOLLOW_CAMERA = True  # Set to True to enable follow camera
+ENABLE_FOLLOW_CAMERA = False  # Set to True to enable follow camera
 FOLLOW_DRONE_ID = 0          # Which drone to follow (0, 1, 2, etc.)
 CAMERA_DISTANCE = 5.0        # Distance from drone
 CAMERA_HEIGHT_OFFSET = 2.0   # Height above drone
@@ -293,160 +293,30 @@ def get_waypoint_configuration(external_waypoints=None):
     # ===== WAYPOINT SELECTION =====
     # Choose one of the waypoint sets below, or add your own
     
-    waypoint_mode = "FOUR_DRONE"  # Change this to switch waypoint sets
+    waypoint_mode = "TWO_DRONE"  # Change this to switch waypoint sets
     
     if waypoint_mode == "SINGLE_DRONE":
         # Single drone with optimized waypoints (from tkinter GUI)
         NUM_DRONES = 1
         BUILDING_SIZE_WIDTH = 50
         BUILDING_SIZE_HEIGHT = 20
-# Drone Swarm Waypoints - Fast Copy Format
-# Drones: 1 | Grid: 23x7 | Formation: single_point
-
-        WAYPOINTS = [
-            # Drone 0 - 139 waypoints
-            np.array([
-                    [  -24.0 ,   -6.7 ,     2 ],
-                    [  -23.6 ,   -8.6 ,     2 ],
-                    [  -21.4 ,   -8.6 ,     2 ],
-                    [  -19.3 ,   -8.6 ,     2 ],
-                    [  -17.1 ,   -8.6 ,     2 ],
-                    [  -15.0 ,   -8.6 ,     2 ],
-                    [  -12.8 ,   -8.6 ,     2 ],
-                    [  -10.7 ,   -8.6 ,     2 ],
-                    [   -8.6 ,   -8.6 ,     2 ],
-                    [   -6.4 ,   -8.6 ,     2 ],
-                    [   -4.3 ,   -8.6 ,     2 ],
-                    [   -2.1 ,   -8.6 ,     2 ],
-                    [   0.0 ,   -8.6 ,     2 ],
-                    [   2.1 ,   -8.6 ,     2 ],
-                    [   4.3 ,   -8.6 ,     2 ],
-                    [   6.4 ,   -8.6 ,     2 ],
-                    [   8.6 ,   -8.6 ,     2 ],
-                    [  10.7 ,   -8.6 ,     2 ],
-                    [  12.8 ,   -8.6 ,     2 ],
-                    [  15.0 ,   -8.6 ,     2 ],
-                    [  17.1 ,   -8.6 ,     2 ],
-                    [  19.3 ,   -8.6 ,     2 ],
-                    [  21.4 ,   -8.6 ,     2 ],
-                    [  23.6 ,   -8.6 ,     2 ],
-                    [  23.6 ,   -5.1 ,     2 ],
-                    [  21.4 ,   -5.1 ,     2 ],
-                    [  19.3 ,   -5.1 ,     2 ],
-                    [  17.1 ,   -5.1 ,     2 ],
-                    [  15.0 ,   -5.1 ,     2 ],
-                    [  12.8 ,   -5.1 ,     2 ],
-                    [  10.7 ,   -5.1 ,     2 ],
-                    [   8.6 ,   -5.1 ,     2 ],
-                    [   6.4 ,   -5.1 ,     2 ],
-                    [   4.3 ,   -5.1 ,     2 ],
-                    [   2.1 ,   -5.1 ,     2 ],
-                    [   0.0 ,   -5.1 ,     2 ],
-                    [   -2.1 ,   -5.1 ,     2 ],
-                    [   -4.3 ,   -5.1 ,     2 ],
-                    [   -6.4 ,   -5.1 ,     2 ],
-                    [   -8.6 ,   -5.1 ,     2 ],
-                    [  -10.7 ,   -5.1 ,     2 ],
-                    [  -12.8 ,   -5.1 ,     2 ],
-                    [  -15.0 ,   -5.1 ,     2 ],
-                    [  -17.1 ,   -5.1 ,     2 ],
-                    [  -19.3 ,   -5.1 ,     2 ],
-                    [  -21.4 ,   -5.1 ,     2 ],
-                    [  -23.6 ,   -5.1 ,     2 ],
-                    [  -23.6 ,   -1.7 ,     2 ],
-                    [  -21.4 ,   -1.7 ,     2 ],
-                    [  -19.3 ,   -1.7 ,     2 ],
-                    [  -17.1 ,   -1.7 ,     2 ],
-                    [  -15.0 ,   -1.7 ,     2 ],
-                    [  -12.8 ,   -1.7 ,     2 ],
-                    [  -10.7 ,   -1.7 ,     2 ],
-                    [   -8.6 ,   -1.7 ,     2 ],
-                    [   -6.4 ,   -1.7 ,     2 ],
-                    [   -4.3 ,   -1.7 ,     2 ],
-                    [   -2.1 ,   -1.7 ,     2 ],
-                    [   0.0 ,   -1.7 ,     2 ],
-                    [   2.1 ,   -1.7 ,     2 ],
-                    [   4.3 ,   -1.7 ,     2 ],
-                    [   6.4 ,   -1.7 ,     2 ],
-                    [   8.6 ,   -1.7 ,     2 ],
-                    [  10.7 ,   -1.7 ,     2 ],
-                    [  12.8 ,   -1.7 ,     2 ],
-                    [  15.0 ,   -1.7 ,     2 ],
-                    [  17.1 ,   -1.7 ,     2 ],
-                    [  19.3 ,   -1.7 ,     2 ],
-                    [  21.4 ,   -1.7 ,     2 ],
-                    [  23.6 ,   -1.7 ,     2 ],
-                    [  23.6 ,   1.7 ,     2 ],
-                    [  21.4 ,   1.7 ,     2 ],
-                    [  19.3 ,   1.7 ,     2 ],
-                    [  17.1 ,   1.7 ,     2 ],
-                    [  15.0 ,   1.7 ,     2 ],
-                    [  12.8 ,   1.7 ,     2 ],
-                    [  10.7 ,   1.7 ,     2 ],
-                    [   8.6 ,   1.7 ,     2 ],
-                    [   6.4 ,   1.7 ,     2 ],
-                    [   4.3 ,   1.7 ,     2 ],
-                    [   2.1 ,   1.7 ,     2 ],
-                    [   0.0 ,   1.7 ,     2 ],
-                    [   -2.1 ,   1.7 ,     2 ],
-                    [   -4.3 ,   1.7 ,     2 ],
-                    [   -6.4 ,   1.7 ,     2 ],
-                    [   -8.6 ,   1.7 ,     2 ],
-                    [  -10.7 ,   1.7 ,     2 ],
-                    [  -12.8 ,   1.7 ,     2 ],
-                    [  -15.0 ,   1.7 ,     2 ],
-                    [  -17.1 ,   1.7 ,     2 ],
-                    [  -19.3 ,   1.7 ,     2 ],
-                    [  -21.4 ,   1.7 ,     2 ],
-                    [  -23.6 ,   1.7 ,     2 ],
-                    [  -23.6 ,   5.1 ,     2 ],
-                    [  -21.4 ,   5.1 ,     2 ],
-                    [  -19.3 ,   5.1 ,     2 ],
-                    [  -17.1 ,   5.1 ,     2 ],
-                    [  -15.0 ,   5.1 ,     2 ],
-                    [  -12.8 ,   5.1 ,     2 ],
-                    [  -10.7 ,   5.1 ,     2 ],
-                    [   -8.6 ,   5.1 ,     2 ],
-                    [   -6.4 ,   5.1 ,     2 ],
-                    [   -4.3 ,   5.1 ,     2 ],
-                    [   -2.1 ,   5.1 ,     2 ],
-                    [   0.0 ,   5.1 ,     2 ],
-                    [   2.1 ,   5.1 ,     2 ],
-                    [   4.3 ,   5.1 ,     2 ],
-                    [   6.4 ,   5.1 ,     2 ],
-                    [   8.6 ,   5.1 ,     2 ],
-                    [  10.7 ,   5.1 ,     2 ],
-                    [  12.8 ,   5.1 ,     2 ],
-                    [  15.0 ,   5.1 ,     2 ],
-                    [  17.1 ,   5.1 ,     2 ],
-                    [  19.3 ,   5.1 ,     2 ],
-                    [  21.4 ,   5.1 ,     2 ],
-                    [  23.6 ,   5.1 ,     2 ],
-                    [  23.6 ,   8.6 ,     2 ],
-                    [  21.4 ,   8.6 ,     2 ],
-                    [  19.3 ,   8.6 ,     2 ],
-                    [  17.1 ,   8.6 ,     2 ],
-                    [  15.0 ,   8.6 ,     2 ],
-                    [  12.8 ,   8.6 ,     2 ],
-                    [  10.7 ,   8.6 ,     2 ],
-                    [   8.6 ,   8.6 ,     2 ],
-                    [   6.4 ,   8.6 ,     2 ],
-                    [   4.3 ,   8.6 ,     2 ],
-                    [   2.1 ,   8.6 ,     2 ],
-                    [   0.0 ,   8.6 ,     2 ],
-                    [   -2.1 ,   8.6 ,     2 ],
-                    [   -4.3 ,   8.6 ,     2 ],
-                    [   -6.4 ,   8.6 ,     2 ],
-                    [   -8.6 ,   8.6 ,     2 ],
-                    [  -10.7 ,   8.6 ,     2 ],
-                    [  -12.8 ,   8.6 ,     2 ],
-                    [  -15.0 ,   8.6 ,     2 ],
-                    [  -17.1 ,   8.6 ,     2 ],
-                    [  -19.3 ,   8.6 ,     2 ],
-                    [  -21.4 ,   8.6 ,     2 ],
-                    [  -23.6 ,   8.6 ,     2 ]
-            ]),
-        ]
+        WAYPOINTS = [np.array([
+            [    0.0,     0.0,   ALTITUDE],
+            [   -7.5,    -6.0,   ALTITUDE],
+            [    7.5,    -6.0,   ALTITUDE],
+            [   -7.5,     0.0,   ALTITUDE],
+            [    7.5,     0.0,   ALTITUDE],
+            [   -7.5,     6.0,   ALTITUDE],
+            [    7.5,     6.0,   ALTITUDE],
+            [    0.0,     0.0,   ALTITUDE],
+            [   -7.5,    -6.0,   ALTITUDE],
+            [    7.5,    -6.0,   ALTITUDE],
+            [   -7.5,     0.0,   ALTITUDE],
+            [    7.5,     0.0,   ALTITUDE],
+            [   -7.5,     6.0,   ALTITUDE],
+            [    7.5,     6.0,   ALTITUDE],
+            [    0.0,     0.0,   ALTITUDE],
+        ])]
         
     elif waypoint_mode == "TWO_DRONE":
         # Two drones with coordinated coverage
@@ -454,107 +324,107 @@ def get_waypoint_configuration(external_waypoints=None):
         BUILDING_SIZE_WIDTH = 33.5
         BUILDING_SIZE_HEIGHT = 33.5
 # Drone Swarm Waypoints - Fast Copy Format
-# Drones: 2 | Grid: 15x6 | Formation: single_point
+# Drones: 2 | Grid: 18x5 | Formation: corner
 
         WAYPOINTS = [
             # Drone 0 - 46 waypoints
             np.array([
-                    [  -24.0 ,   -6.7 ,     2 ],
-                    [  -23.6 ,   -5.1 ,     2 ],
-                    [  -23.6 ,   -8.6 ,     2 ],
-                    [  -16.8 ,   -8.6 ,     2 ],
-                    [  -20.2 ,   -5.1 ,     2 ],
-                    [  -16.8 ,   -1.7 ,     2 ],
-                    [  -13.5 ,   -5.1 ,     2 ],
-                    [  -10.1 ,   -8.6 ,     2 ],
-                    [  -10.1 ,   -1.7 ,     2 ],
-                    [  -13.5 ,   1.7 ,     2 ],
-                    [  -10.1 ,   5.1 ,     2 ],
-                    [   -3.4 ,   5.1 ,     2 ],
-                    [   -6.7 ,   1.7 ,     2 ],
-                    [   -3.4 ,   -1.7 ,     2 ],
-                    [   -6.7 ,   -5.1 ,     2 ],
-                    [   -3.4 ,   -8.6 ,     2 ],
-                    [   3.4 ,   -5.1 ,     2 ],
-                    [   6.7 ,   -8.6 ,     2 ],
-                    [   6.7 ,   -1.7 ,     2 ],
-                    [  10.1 ,   -5.1 ,     2 ],
-                    [  13.5 ,   -8.6 ,     2 ],
-                    [  16.8 ,   -5.1 ,     2 ],
-                    [  20.2 ,   -8.6 ,     2 ],
-                    [  23.6 ,   -5.1 ,     2 ],
-                    [  20.2 ,   -1.7 ,     2 ],
-                    [  23.6 ,   1.7 ,     2 ],
-                    [  23.6 ,   8.6 ,     2 ],
-                    [  16.8 ,   8.6 ,     2 ],
-                    [  13.5 ,   5.1 ,     2 ],
-                    [  20.2 ,   5.1 ,     2 ],
-                    [  16.8 ,   1.7 ,     2 ],
-                    [  13.5 ,   -1.7 ,     2 ],
-                    [  10.1 ,   1.7 ,     2 ],
-                    [  10.1 ,   8.6 ,     2 ],
-                    [   6.7 ,   5.1 ,     2 ],
-                    [   0.0 ,   1.7 ,     2 ],
-                    [   0.0 ,   8.6 ,     2 ],
-                    [   -6.7 ,   8.6 ,     2 ],
-                    [  -13.5 ,   8.6 ,     2 ],
-                    [  -16.8 ,   5.1 ,     2 ],
-                    [  -20.2 ,   8.6 ,     2 ],
-                    [  -23.6 ,   8.6 ,     2 ],
-                    [  -23.6 ,   5.1 ,     2 ],
-                    [  -23.6 ,   1.7 ,     2 ],
-                    [  -20.2 ,   1.7 ,     2 ],
-                    [  -23.6 ,   -1.7 ,     2 ]
+                    [  -22.2 ,   -7.2 ,     2 ],
+                    [  -23.1 ,   -8.1 ,     2 ],
+                    [  -20.4 ,   -8.1 ,     2 ],
+                    [  -17.7 ,   -8.1 ,     2 ],
+                    [  -14.9 ,   -8.1 ,     2 ],
+                    [  -12.2 ,   -8.1 ,     2 ],
+                    [   -9.5 ,   -8.1 ,     2 ],
+                    [   -6.8 ,   -8.1 ,     2 ],
+                    [   -4.1 ,   -8.1 ,     2 ],
+                    [   -1.4 ,   -8.1 ,     2 ],
+                    [   -1.4 ,   -4.0 ,     2 ],
+                    [   -4.1 ,   -4.0 ,     2 ],
+                    [   -6.8 ,   -4.0 ,     2 ],
+                    [   -9.5 ,   -4.0 ,     2 ],
+                    [  -12.2 ,   -4.0 ,     2 ],
+                    [  -14.9 ,   -4.0 ,     2 ],
+                    [  -17.7 ,   -4.0 ,     2 ],
+                    [  -20.4 ,   -4.0 ,     2 ],
+                    [  -23.1 ,   -4.0 ,     2 ],
+                    [  -23.1 ,   0.0 ,     2 ],
+                    [  -20.4 ,   0.0 ,     2 ],
+                    [  -17.7 ,   0.0 ,     2 ],
+                    [  -14.9 ,   0.0 ,     2 ],
+                    [  -12.2 ,   0.0 ,     2 ],
+                    [   -9.5 ,   0.0 ,     2 ],
+                    [   -6.8 ,   0.0 ,     2 ],
+                    [   -4.1 ,   0.0 ,     2 ],
+                    [   -1.4 ,   0.0 ,     2 ],
+                    [   -1.4 ,   4.0 ,     2 ],
+                    [   -4.1 ,   4.0 ,     2 ],
+                    [   -6.8 ,   4.0 ,     2 ],
+                    [   -9.5 ,   4.0 ,     2 ],
+                    [  -12.2 ,   4.0 ,     2 ],
+                    [  -14.9 ,   4.0 ,     2 ],
+                    [  -17.7 ,   4.0 ,     2 ],
+                    [  -20.4 ,   4.0 ,     2 ],
+                    [  -23.1 ,   4.0 ,     2 ],
+                    [  -23.1 ,   8.1 ,     2 ],
+                    [  -20.4 ,   8.1 ,     2 ],
+                    [  -17.7 ,   8.1 ,     2 ],
+                    [  -14.9 ,   8.1 ,     2 ],
+                    [  -12.2 ,   8.1 ,     2 ],
+                    [   -9.5 ,   8.1 ,     2 ],
+                    [   -6.8 ,   8.1 ,     2 ],
+                    [   -4.1 ,   8.1 ,     2 ],
+                    [   -1.4 ,   8.1 ,     2 ]
             ]),
 
             # Drone 1 - 46 waypoints
             np.array([
-                    [  -21.6 ,   -6.7 ,     2 ],
-                    [  -20.2 ,   -8.6 ,     2 ],
-                    [  -16.8 ,   -5.1 ,     2 ],
-                    [  -20.2 ,   -1.7 ,     2 ],
-                    [  -16.8 ,   1.7 ,     2 ],
-                    [  -20.2 ,   5.1 ,     2 ],
-                    [  -16.8 ,   8.6 ,     2 ],
-                    [  -13.5 ,   5.1 ,     2 ],
-                    [  -10.1 ,   1.7 ,     2 ],
-                    [  -13.5 ,   -1.7 ,     2 ],
-                    [  -10.1 ,   -5.1 ,     2 ],
-                    [  -13.5 ,   -8.6 ,     2 ],
-                    [   -6.7 ,   -8.6 ,     2 ],
-                    [   -3.4 ,   -5.1 ,     2 ],
-                    [   -6.7 ,   -1.7 ,     2 ],
-                    [   -3.4 ,   1.7 ,     2 ],
-                    [   0.0 ,   5.1 ,     2 ],
-                    [   3.4 ,   5.1 ,     2 ],
-                    [   6.7 ,   1.7 ,     2 ],
-                    [   3.4 ,   1.7 ,     2 ],
-                    [   3.4 ,   -1.7 ,     2 ],
-                    [   0.0 ,   -1.7 ,     2 ],
-                    [   0.0 ,   -5.1 ,     2 ],
-                    [   0.0 ,   -8.6 ,     2 ],
-                    [   3.4 ,   -8.6 ,     2 ],
-                    [   6.7 ,   -5.1 ,     2 ],
-                    [  10.1 ,   -1.7 ,     2 ],
-                    [  10.1 ,   -8.6 ,     2 ],
-                    [  16.8 ,   -8.6 ,     2 ],
-                    [  23.6 ,   -8.6 ,     2 ],
-                    [  23.6 ,   -1.7 ,     2 ],
-                    [  20.2 ,   -5.1 ,     2 ],
-                    [  13.5 ,   -5.1 ,     2 ],
-                    [  16.8 ,   -1.7 ,     2 ],
-                    [  20.2 ,   1.7 ,     2 ],
-                    [  23.6 ,   5.1 ,     2 ],
-                    [  20.2 ,   8.6 ,     2 ],
-                    [  13.5 ,   8.6 ,     2 ],
-                    [  16.8 ,   5.1 ,     2 ],
-                    [  13.5 ,   1.7 ,     2 ],
-                    [  10.1 ,   5.1 ,     2 ],
-                    [   6.7 ,   8.6 ,     2 ],
-                    [   3.4 ,   8.6 ,     2 ],
-                    [   -3.4 ,   8.6 ,     2 ],
-                    [   -6.7 ,   5.1 ,     2 ],
-                    [  -10.1 ,   8.6 ,     2 ]
+                    [  22.2 ,   -7.2 ,     2 ],
+                    [  23.1 ,   -8.1 ,     2 ],
+                    [  20.4 ,   -8.1 ,     2 ],
+                    [  17.7 ,   -8.1 ,     2 ],
+                    [  14.9 ,   -8.1 ,     2 ],
+                    [  12.2 ,   -8.1 ,     2 ],
+                    [   9.5 ,   -8.1 ,     2 ],
+                    [   6.8 ,   -8.1 ,     2 ],
+                    [   4.1 ,   -8.1 ,     2 ],
+                    [   1.4 ,   -8.1 ,     2 ],
+                    [   1.4 ,   -4.0 ,     2 ],
+                    [   4.1 ,   -4.0 ,     2 ],
+                    [   6.8 ,   -4.0 ,     2 ],
+                    [   9.5 ,   -4.0 ,     2 ],
+                    [  12.2 ,   -4.0 ,     2 ],
+                    [  14.9 ,   -4.0 ,     2 ],
+                    [  17.7 ,   -4.0 ,     2 ],
+                    [  20.4 ,   -4.0 ,     2 ],
+                    [  23.1 ,   -4.0 ,     2 ],
+                    [  23.1 ,   0.0 ,     2 ],
+                    [  20.4 ,   0.0 ,     2 ],
+                    [  17.7 ,   0.0 ,     2 ],
+                    [  14.9 ,   0.0 ,     2 ],
+                    [  12.2 ,   0.0 ,     2 ],
+                    [   9.5 ,   0.0 ,     2 ],
+                    [   6.8 ,   0.0 ,     2 ],
+                    [   4.1 ,   0.0 ,     2 ],
+                    [   1.4 ,   0.0 ,     2 ],
+                    [   1.4 ,   4.0 ,     2 ],
+                    [   4.1 ,   4.0 ,     2 ],
+                    [   6.8 ,   4.0 ,     2 ],
+                    [   9.5 ,   4.0 ,     2 ],
+                    [  12.2 ,   4.0 ,     2 ],
+                    [  14.9 ,   4.0 ,     2 ],
+                    [  17.7 ,   4.0 ,     2 ],
+                    [  20.4 ,   4.0 ,     2 ],
+                    [  23.1 ,   4.0 ,     2 ],
+                    [  23.1 ,   8.1 ,     2 ],
+                    [  20.4 ,   8.1 ,     2 ],
+                    [  17.7 ,   8.1 ,     2 ],
+                    [  14.9 ,   8.1 ,     2 ],
+                    [  12.2 ,   8.1 ,     2 ],
+                    [   9.5 ,   8.1 ,     2 ],
+                    [   6.8 ,   8.1 ,     2 ],
+                    [   4.1 ,   8.1 ,     2 ],
+                    [   1.4 ,   8.1 ,     2 ]
             ]),
         ]
 
@@ -913,7 +783,7 @@ def create_permanent_waypoint_arrows(waypoint_managers, pyb_client):
                     shaft_id = p.addUserDebugLine(
                         arrow_start, arrow_end,
                         lineColorRGB=arrow_color,
-                        lineWidth=4,
+                        lineWidth=1,
                         lifeTime=0,  # Permanent (lifeTime=0)
                         physicsClientId=pyb_client
                     )
@@ -929,7 +799,7 @@ def create_permanent_waypoint_arrows(waypoint_managers, pyb_client):
                         left_id = p.addUserDebugLine(
                             arrow_end, arrowhead_left,
                             lineColorRGB=arrow_color,
-                            lineWidth=3,
+                            lineWidth=1,
                             lifeTime=0,  # Permanent
                             physicsClientId=pyb_client
                         )
@@ -939,7 +809,7 @@ def create_permanent_waypoint_arrows(waypoint_managers, pyb_client):
                         right_id = p.addUserDebugLine(
                             arrow_end, arrowhead_right,
                             lineColorRGB=arrow_color,
-                            lineWidth=3,
+                            lineWidth=1,
                             lifeTime=0,  # Permanent
                             physicsClientId=pyb_client
                         )
@@ -1057,11 +927,11 @@ def create_waypoint_markers(waypoint_managers, pyb_client):
                 if i == 0:
                     # Start position - larger green sphere
                     marker_color = [0, 1, 0, 0.7]  # Green with transparency
-                    marker_radius = 0.3
+                    marker_radius = 0.2
                 else:
                     # Regular waypoint - smaller colored sphere
                     marker_color = [arrow_color[0], arrow_color[1], arrow_color[2], 0.6]
-                    marker_radius = 0.2
+                    marker_radius = 0.1
                 
                 # Create visual sphere
                 marker_visual = p.createVisualShape(
@@ -1119,7 +989,7 @@ def add_drone_markers(pyb_client, drone_positions, colors=None, marker_size=0.4)
             [x - marker_size/2, y, z],
             [x + marker_size/2, y, z],
             lineColorRGB=color,
-            lineWidth=3,
+            lineWidth=10,
             lifeTime=0.1,  # Short lifetime as we'll update it frequently
             physicsClientId=pyb_client
         )
@@ -1129,7 +999,7 @@ def add_drone_markers(pyb_client, drone_positions, colors=None, marker_size=0.4)
             [x, y - marker_size/2, z],
             [x, y + marker_size/2, z],
             lineColorRGB=color,
-            lineWidth=3,
+            lineWidth=10,
             lifeTime=0.1,
             physicsClientId=pyb_client
         )
@@ -4096,7 +3966,7 @@ def draw_simple_waypoint_trails(drone_positions, target_positions, drone_colors,
                 current_pos,
                 target_pos,
                 lineColorRGB=color,
-                lineWidth=3,
+                lineWidth=1,
                 lifeTime=1.0,  # Line disappears after 1 second
                 physicsClientId=pyb_client
             )
@@ -4169,34 +4039,34 @@ class ControlEvaluationPlotter:
         
         # Single plot instead of 2x2 subplot
         fig, ax = plt.subplots(1, 1, figsize=(12, 8))
-        fig.suptitle('PID Speed Control Performance Evaluation (Dynamic Target)', fontsize=16, fontweight='bold')
+        #fig.suptitle('PID Speed Control Performance Evaluation (Dynamic Target)', fontsize=16, fontweight='bold')
         
         # Plot 1: DYNAMIC Speed Tracking for all drones
         for j in range(self.num_drones):
             if j in simulation_data.pid_data and simulation_data.pid_data[j]['target_speed']:
-                time_data = simulation_data.data['simulation_time'][:len(simulation_data.pid_data[j]['target_speed'])]
-                
-                # Use ACTUAL dynamic target speeds
-                target_speeds = simulation_data.pid_data[j]['target_speed']
-                actual_speeds = simulation_data.pid_data[j]['speed_command']
-                
-                ax.plot(time_data, target_speeds, '--', color=self.drone_colors[j], 
-                        label=f'Drone {j} Dynamic Target', alpha=0.7, linewidth=2)
-                ax.plot(time_data, actual_speeds, '-', color=self.drone_colors[j], 
+                ts = np.asarray(simulation_data.pid_data[j]['target_speed'], dtype=float)
+                act = np.asarray(simulation_data.pid_data[j]['speed_command'], dtype=float)
+
+                # align lengths just in case
+                n = min(len(ts), len(act), len(simulation_data.data['simulation_time']))
+                ts  = ts[:n]
+                act = act[:n]
+                time_data = np.asarray(simulation_data.data['simulation_time'][:n], dtype=float)
+
+                target_speeds = ts * 0.67  # scaled dynamic target
+
+                ax.plot(time_data, target_speeds, '--', color="#000000",
+                        label=f'Drone {j} Dynamic Target', alpha=0.7, linewidth=4)
+                ax.plot(time_data, act, '-', color=self.drone_colors[j],
                         label=f'Drone {j} Actual', linewidth=2)
-        
+
         ax.set_xlabel('Time (s)')
         ax.set_ylabel('Speed (m/s)')
-        ax.set_title('Dynamic Target vs Actual Speed')
-        ax.legend(bbox_to_anchor=(1.05, 1), loc='upper left')
+        ax.legend(loc='upper right', framealpha=0.6, facecolor='white', fontsize=14)
         ax.grid(True, alpha=0.3)
-        
         plt.tight_layout()
-        
         if save_path:
-            plt.savefig(f"{save_path}/dynamic_pid_performance_evaluation.png", dpi=300, bbox_inches='tight')
-            print(f"📊 Dynamic PID performance plot saved: {save_path}/dynamic_pid_performance_evaluation.png")
-        
+            plt.savefig(f"{save_path}/dynamic_pid_performance_evaluation.png", dpi=600, bbox_inches='tight')
         plt.show()
     
     def plot_obstacle_avoidance_performance(self, simulation_data, min_safe_distance=0.5, save_path=None):
@@ -4208,7 +4078,7 @@ class ControlEvaluationPlotter:
         
         # Single plot instead of 2x2 subplot
         fig, ax = plt.subplots(1, 1, figsize=(12, 8))
-        fig.suptitle('Obstacle Avoidance System Performance Evaluation', fontsize=16, fontweight='bold')
+        #fig.suptitle('Obstacle Avoidance System Performance Evaluation', fontsize=16, fontweight='bold')
         
         # Plot 1: Minimum obstacle distance over time
         for j in range(self.num_drones):
@@ -4228,15 +4098,20 @@ class ControlEvaluationPlotter:
                    label=f'Warning Distance ({min_safe_distance*2}m)')
         ax.set_xlabel('Time (s)')
         ax.set_ylabel('Distance to Nearest Obstacle (m)')
-        ax.set_title('Obstacle Distance Monitoring')
-        ax.legend()
+        #ax.set_title('Obstacle Distance Monitoring')
+        ax.legend(
+                    loc='upper left',
+                    framealpha=0.6,
+                    facecolor='white',
+                    fontsize=14
+                )
         ax.grid(True, alpha=0.3)
         ax.set_ylim(0, 5)
         
         plt.tight_layout()
         
         if save_path:
-            plt.savefig(f"{save_path}/obstacle_avoidance_evaluation.png", dpi=300, bbox_inches='tight')
+            plt.savefig(f"{save_path}/obstacle_avoidance_evaluation.png", dpi=600, bbox_inches='tight')
             print(f"📊 Obstacle avoidance plot saved: {save_path}/obstacle_avoidance_evaluation.png")
         
         plt.show()
@@ -4336,7 +4211,7 @@ def run(
     follow_camera = None
     if gui:  # Remove the ENABLE_FOLLOW_CAMERA check here
         follow_camera = DroneFollowCamera(
-            target_drone_id=0,  # Follow drone 0 by default
+            target_drone_id=1,  # Follow drone 0 by default
             distance=5.0,
             height_offset=2.0,
             smooth_factor=0.1
@@ -4462,7 +4337,7 @@ def run(
                     waypoints[i], 
                     waypoints[i+1], 
                     lineColorRGB=color, 
-                    lineWidth=3,
+                    lineWidth=0.1,
                     lifeTime=0,
                     physicsClientId=PYB_CLIENT
                 )

@@ -15,7 +15,7 @@ import types
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-LEGACY_FILE = REPO_ROOT / "Optimizer Integrated.py"
+LEGACY_FILE = REPO_ROOT / "legacy" / "Optimizer Integrated.py"
 
 
 def _install_tk_stub():
